@@ -124,3 +124,35 @@ async fn connect_and_listen(app: &AppHandle, client: &CamClient) -> CamResult<()
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_event_line() {
+        assert_eq!(parse_event_line("event: message"), Some("message".into()));
+        assert_eq!(parse_event_line("event: agent_update"), Some("agent_update".into()));
+        assert_eq!(parse_event_line("data: {}"), None);
+    }
+
+    #[test]
+    fn test_parse_data_line() {
+        assert_eq!(parse_data_line("data: {\"test\":1}"), Some("{\"test\":1}".into()));
+        assert_eq!(parse_data_line("event: message"), None);
+    }
+
+    #[test]
+    fn test_is_comment() {
+        assert!(is_comment(": ping"));
+        assert!(!is_comment("event: message"));
+    }
+
+    #[test]
+    fn test_backoff_calc() {
+        assert_eq!(calc_backoff(0), 1000);
+        assert_eq!(calc_backoff(1), 2000);
+        assert_eq!(calc_backoff(2), 4000);
+        assert_eq!(calc_backoff(10), 30000);
+    }
+}
