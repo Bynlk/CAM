@@ -38,11 +38,12 @@ app.use((err, _req, res, _next) => {
 });
 
 const PORT = process.env.CAM_PORT || 3000;
+const BIND = process.env.CAM_BIND || '127.0.0.1';
 
 if (require.main === module) {
   initFcm();
-  app.listen(PORT, () => {
-    console.log(`CAM server listening on port ${PORT}`);
+  app.listen(PORT, BIND, () => {
+    console.log(`CAM server listening on ${BIND}:${PORT}`);
     startPing();
     startHeartbeatMonitor();
   });
