@@ -252,6 +252,7 @@ version = "1.0.0"
 dependencies = [
  "chrono",
  "dirs 5.0.1",
+ "futures-util",
  "mdns-sd",
  "reqwest 0.12.28",
  "rusqlite",
@@ -263,6 +264,7 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tokio-test",
+ "tokio-util",
  "tracing",
  "tracing-subscriber",
  "uuid",

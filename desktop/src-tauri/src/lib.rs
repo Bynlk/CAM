@@ -4,6 +4,7 @@ pub mod api;
 pub mod state;
 pub mod settings;
 pub mod db;
+pub mod sse;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
