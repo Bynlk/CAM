@@ -61,3 +61,39 @@ impl Default for Settings {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_agent_status_deserialize() {
+        let json = r#""IDLE""#;
+        let status: AgentStatus = serde_json::from_str(json).unwrap();
+        assert_eq!(status, AgentStatus::Idle);
+    }
+
+    #[test]
+    fn test_agent_serialize_camel_case() {
+        let agent = Agent {
+            id: "test".into(),
+            name: "Test".into(),
+            status: AgentStatus::Running,
+            project_path: Some("/path".into()),
+            last_heartbeat: 1000,
+            created_at: 1000,
+            updated_at: 1000,
+        };
+        let json = serde_json::to_string(&agent).unwrap();
+        assert!(json.contains("projectPath"));
+        assert!(json.contains("lastHeartbeat"));
+    }
+
+    #[test]
+    fn test_message_null_fields() {
+        let json = r#"{"id":"1","agentId":"a1","eventType":"text_delta","content":"hello","toolName":null,"toolInput":null,"toolResult":null,"timestamp":1000,"truncated":false}"#;
+        let msg: Message = serde_json::from_str(json).unwrap();
+        assert_eq!(msg.content, Some("hello".into()));
+        assert_eq!(msg.tool_name, None);
+    }
+}
