@@ -1,3 +1,5 @@
+use tauri::Manager;
+
 pub mod error;
 pub mod models;
 pub mod api;
@@ -28,6 +30,17 @@ pub fn run() {
         ])
         .setup(|app| {
             tray::setup_tray(app)?;
+            let state = app.state::<state::AppState>();
+            match db::init_db() {
+                Ok(conn) => {
+                    let mut db = state.db.lock().map_err(|e| e.to_string())?;
+                    *db = Some(conn);
+                    tracing::info!("Database initialized");
+                }
+                Err(e) => {
+                    tracing::error!("Failed to init database: {}", e);
+                }
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
