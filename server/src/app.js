@@ -3,6 +3,11 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const healthRouter = require('./routes/health');
+const agentsRouter = require('./routes/agents');
+const messagesRouter = require('./routes/messages');
+const streamRouter = require('./routes/stream');
+const { startPing } = require('./sse-server');
+const { startHeartbeatMonitor } = require('./agent-manager');
 
 const app = express();
 
@@ -12,12 +17,23 @@ app.use(morgan('short'));
 app.use(express.json({ limit: '1mb' }));
 
 app.use('/', healthRouter);
+app.use('/', agentsRouter);
+app.use('/', messagesRouter);
+app.use('/', streamRouter);
+
+// Error handler
+app.use((err, _req, res, _next) => {
+  console.error(err.stack);
+  res.status(500).json({ error: 'Internal server error' });
+});
 
 const PORT = process.env.CAM_PORT || 3000;
 
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`CAM server listening on port ${PORT}`);
+    startPing();
+    startHeartbeatMonitor();
   });
 }
 
