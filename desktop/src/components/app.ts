@@ -44,9 +44,12 @@ export async function initApp() {
     if (settings.serverUrl && settings.token) {
       await api.connectServer(settings.serverUrl, settings.token);
       showToast('已连接到服务器', 'success');
+    } else {
+      showOnboarding(main);
     }
   } catch (e) {
     console.warn('Auto-connect failed:', e);
+    showOnboarding(main);
   }
 
   subscribeToEvents({
@@ -64,4 +67,39 @@ export async function initApp() {
 
   router.init();
   router.navigate('dashboard');
+}
+
+function showOnboarding(main: HTMLElement) {
+  main.innerHTML = '';
+  const onboard = document.createElement('div');
+  onboard.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:24px;padding:32px;';
+  onboard.innerHTML = `
+    <div style="text-align:center;">
+      <h2 style="font-size:24px;font-weight:700;margin-bottom:8px;">欢迎使用 CAM</h2>
+      <p style="font-size:14px;color:var(--text-secondary);">Claude Agent Monitor - 请输入服务器地址和 Token</p>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px;width:100%;max-width:360px;">
+      <input id="onboard-url" type="text" placeholder="服务器地址 (http://localhost:3000)" style="padding:10px 14px;border:1px solid var(--border-color);border-radius:var(--radius-sm);font-size:14px;background:var(--bg-card);color:var(--text-primary);">
+      <input id="onboard-token" type="password" placeholder="Token" style="padding:10px 14px;border:1px solid var(--border-color);border-radius:var(--radius-sm);font-size:14px;background:var(--bg-card);color:var(--text-primary);">
+      <button id="onboard-submit" style="padding:10px 24px;border-radius:var(--radius-sm);background:var(--accent);color:white;font-size:14px;font-weight:600;">连接</button>
+    </div>
+  `;
+  main.appendChild(onboard);
+
+  onboard.querySelector('#onboard-submit')!.addEventListener('click', async () => {
+    const url = (onboard.querySelector('#onboard-url') as HTMLInputElement).value;
+    const token = (onboard.querySelector('#onboard-token') as HTMLInputElement).value;
+    if (!url || !token) {
+      showToast('请填写完整信息', 'warning');
+      return;
+    }
+    try {
+      await api.saveSettings(url, token);
+      await api.connectServer(url, token);
+      showToast('连接成功', 'success');
+      router.navigate('dashboard');
+    } catch (e) {
+      showToast(`连接失败: ${e}`, 'error');
+    }
+  });
 }
