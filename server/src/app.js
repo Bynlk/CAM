@@ -9,6 +9,7 @@ const streamRouter = require('./routes/stream');
 const hooksRouter = require('./routes/hooks');
 const { startPing } = require('./sse-server');
 const { startHeartbeatMonitor } = require('./agent-manager');
+const { authMiddleware } = require('./middleware/auth');
 
 const app = express();
 
@@ -17,7 +18,11 @@ app.use(cors());
 app.use(morgan('short'));
 app.use(express.json({ limit: '1mb' }));
 
+// Public routes
 app.use('/', healthRouter);
+
+// Protected routes
+app.use(authMiddleware);
 app.use('/', agentsRouter);
 app.use('/', messagesRouter);
 app.use('/', streamRouter);
