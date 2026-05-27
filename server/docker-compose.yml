@@ -1,0 +1,22 @@
+version: '3.8'
+
+services:
+  cam-server:
+    build: .
+    container_name: cam-server
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - CAM_TOKEN=${CAM_TOKEN}
+      - CAM_PORT=3000
+      - CAM_BIND=0.0.0.0
+      - CAM_CORS=${CAM_CORS:-*}
+      - CAM_DB_PATH=/app/data/cam.db
+    volumes:
+      - cam-data:/app/data
+      - cam-logs:/app/logs
+
+volumes:
+  cam-data:
+  cam-logs:
