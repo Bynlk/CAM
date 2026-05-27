@@ -64,3 +64,38 @@ impl CamClient {
     #[allow(dead_code)]
     pub fn token(&self) -> &str { &self.token }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wiremock::{MockServer, Mock, ResponseTemplate};
+    use wiremock::matchers::{method, path};
+
+    #[tokio::test]
+    async fn test_get_agents_success() {
+        let mock_server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/agents"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "agents": [], "total": 0
+            })))
+            .mount(&mock_server).await;
+
+        let client = CamClient::new(&mock_server.uri(), "test-token").unwrap();
+        let agents = client.get_agents().await.unwrap();
+        assert!(agents.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_auth_error() {
+        let mock_server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/agents"))
+            .respond_with(ResponseTemplate::new(401))
+            .mount(&mock_server).await;
+
+        let client = CamClient::new(&mock_server.uri(), "bad-token").unwrap();
+        let result = client.get_agents().await;
+        assert!(result.is_err());
+    }
+}
