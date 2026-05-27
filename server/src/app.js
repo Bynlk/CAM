@@ -6,6 +6,7 @@ const healthRouter = require('./routes/health');
 const agentsRouter = require('./routes/agents');
 const messagesRouter = require('./routes/messages');
 const streamRouter = require('./routes/stream');
+const hooksRouter = require('./routes/hooks');
 const { startPing } = require('./sse-server');
 const { startHeartbeatMonitor } = require('./agent-manager');
 
@@ -20,6 +21,7 @@ app.use('/', healthRouter);
 app.use('/', agentsRouter);
 app.use('/', messagesRouter);
 app.use('/', streamRouter);
+app.use('/', hooksRouter);
 
 // Error handler
 app.use((err, _req, res, _next) => {
