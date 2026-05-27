@@ -14,7 +14,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,25 +35,24 @@ fun DashboardScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("CAM - Claude Agent Monitor") },
-                subtitle = {
-                    Text(
-                        text = when (connectionState) {
-                            com.cam.app.data.remote.SseClient.ConnectionState.CONNECTED -> "Connected"
-                            com.cam.app.data.remote.SseClient.ConnectionState.CONNECTING -> "Connecting..."
-                            com.cam.app.data.remote.SseClient.ConnectionState.RECONNECTING -> "Reconnecting..."
-                            else -> "Disconnected"
-                        },
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            )
+            Column {
+                TopAppBar(
+                    title = { Text("CAM - Claude Agent Monitor") }
+                )
+                Text(
+                    text = when (connectionState) {
+                        com.cam.app.data.remote.SseClient.ConnectionState.CONNECTED -> "Connected"
+                        com.cam.app.data.remote.SseClient.ConnectionState.CONNECTING -> "Connecting..."
+                        com.cam.app.data.remote.SseClient.ConnectionState.RECONNECTING -> "Reconnecting..."
+                        else -> "Disconnected"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 16.dp, bottom = 4.dp)
+                )
+            }
         }
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = isLoading,
-            onRefresh = { viewModel.refresh() },
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
