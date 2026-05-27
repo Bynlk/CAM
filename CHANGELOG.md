@@ -2,6 +2,35 @@
 
 All notable changes to CAM (Claude Agent Monitor) will be documented in this file.
 
+## [1.2.0] - 2026-05-28
+
+### Features
+
+#### Server - Remote Deployment
+- CAM_BIND environment variable for configurable listen address (default 127.0.0.1)
+- CAM_CORS environment variable for origin whitelist (default *)
+- Rate limiting middleware (60 req/min) auto-enabled in remote mode
+- Dockerfile with Alpine Node 18 base
+- docker-compose.yml with persistent volumes
+- Remote deployment guide with Nginx reverse proxy and SSL
+- One-command deploy script (scripts/deploy-remote.sh)
+
+### Fixes
+
+#### Desktop
+- Fix snake_case warnings in Tauri commands (agentId, serverUrl)
+- Add camelCase serde rename to Settings struct for JS interop
+- Initialize SQLite database on startup (was None, causing silent failures)
+- Remove debug println statements from SSE module
+
+#### Server
+- Convert agent and message API responses to camelCase for client compatibility
+- Handle text_delta and thinking_start/end events in hook parser
+- Extract data.content for Notification events
+
+### CI/CD
+- GitHub Actions workflows for Desktop CI and Release (Windows)
+
 ## [1.0.0] - 2026-05-28
 
 ### Features
