@@ -12,6 +12,7 @@ const { startPing } = require('./sse-server');
 const { startHeartbeatMonitor } = require('./agent-manager');
 const { initFcm } = require('./fcm-service');
 const { authMiddleware } = require('./middleware/auth');
+const rateLimiter = require('./middleware/rate-limit');
 
 const app = express();
 
@@ -29,6 +30,9 @@ app.use('/', healthRouter);
 
 // Protected routes
 app.use(authMiddleware);
+if (BIND === '0.0.0.0') {
+  app.use('/api/', rateLimiter);
+}
 app.use('/', agentsRouter);
 app.use('/', messagesRouter);
 app.use('/', streamRouter);
