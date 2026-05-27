@@ -1,6 +1,34 @@
 const { getDb } = require('./db/schema');
 const { v4: uuidv4 } = require('uuid');
 
+function toCamelCase(obj) {
+  if (!obj) return obj;
+  return {
+    id: obj.id,
+    name: obj.name,
+    status: obj.status,
+    projectPath: obj.project_path,
+    lastHeartbeat: obj.last_heartbeat,
+    createdAt: obj.created_at,
+    updatedAt: obj.updated_at,
+  };
+}
+
+function msgToCamelCase(obj) {
+  if (!obj) return obj;
+  return {
+    id: obj.id,
+    agentId: obj.agent_id,
+    eventType: obj.event_type,
+    content: obj.content,
+    toolName: obj.tool_name,
+    toolInput: obj.tool_input,
+    toolResult: obj.tool_result,
+    timestamp: obj.timestamp,
+    truncated: !!obj.truncated,
+  };
+}
+
 const HEARTBEAT_TIMEOUT_MS = 30000;
 
 const VALID_STATES = ['IDLE', 'RUNNING', 'RETRYING', 'COMPLETED', 'ERROR'];
@@ -33,7 +61,8 @@ function registerAgent(id, name, projectPath) {
 
 function getAgent(id) {
   const db = getDb();
-  return db.prepare('SELECT * FROM agents WHERE id = ?').get(id);
+  const row = db.prepare('SELECT * FROM agents WHERE id = ?').get(id);
+  return toCamelCase(row);
 }
 
 function getAgents(status, limit = 20, offset = 0) {
@@ -50,7 +79,7 @@ function getAgents(status, limit = 20, offset = 0) {
 
   query += ' ORDER BY updated_at DESC LIMIT ? OFFSET ?';
 
-  const agents = db.prepare(query).all(...params, limit, offset);
+  const agents = db.prepare(query).all(...params, limit, offset).map(toCamelCase);
   const { total } = db.prepare(countQuery).get(...params);
 
   return { agents, total };
@@ -107,7 +136,7 @@ function getMessages(agentId, before = null, limit = 50) {
   query += ' ORDER BY timestamp DESC LIMIT ?';
   params.push(limit);
 
-  const messages = db.prepare(query).all(...params);
+  const messages = db.prepare(query).all(...params).map(msgToCamelCase);
   const hasMore = messages.length === limit;
   return { messages: messages.reverse(), hasMore };
 }
