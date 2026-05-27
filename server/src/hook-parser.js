@@ -72,7 +72,7 @@ function parseHookEvent(body) {
   } else if (event === 'Stop' || event === 'SubagentStop') {
     content = data?.message || data?.summary || 'Agent completed';
   } else if (event === 'Notification') {
-    content = data?.message || data?.error || 'Unknown error';
+    content = data?.content || data?.message || data?.error || 'Unknown error';
   } else {
     content = data?.content || data?.message || JSON.stringify(data || {});
   }
