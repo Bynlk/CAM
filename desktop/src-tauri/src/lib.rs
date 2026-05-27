@@ -2,6 +2,7 @@ pub mod error;
 pub mod models;
 pub mod api;
 pub mod state;
+pub mod settings;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
