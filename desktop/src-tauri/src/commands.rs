@@ -13,28 +13,28 @@ pub async fn get_agents(state: State<'_, AppState>) -> Result<Vec<Agent>, String
     db::get_agents(conn).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "camelCase")]
 #[allow(dead_code)]
 pub async fn get_messages(
     state: State<'_, AppState>,
-    agentId: String,
+    agent_id: String,
     before: Option<i64>,
     limit: Option<i64>,
 ) -> Result<Vec<Message>, String> {
     let db = state.db.lock().map_err(|e| e.to_string())?;
     let conn = db.as_ref().ok_or("Database not initialized")?;
-    db::get_messages(conn, &agentId, before, limit.unwrap_or(50)).map_err(|e| e.to_string())
+    db::get_messages(conn, &agent_id, before, limit.unwrap_or(50)).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "camelCase")]
 #[allow(dead_code)]
 pub async fn connect_server(
     state: State<'_, AppState>,
     app: tauri::AppHandle,
-    serverUrl: String,
+    server_url: String,
     token: String,
 ) -> Result<bool, String> {
-    let client = CamClient::new(&serverUrl, &token).map_err(|e| e.to_string())?;
+    let client = CamClient::new(&server_url, &token).map_err(|e| e.to_string())?;
     let healthy = client.health_check().await.map_err(|e| e.to_string())?;
     if !healthy {
         return Err("Server health check failed".into());
@@ -57,7 +57,7 @@ pub async fn connect_server(
     *state.api_client.lock().map_err(|e| e.to_string())? = Some(client);
     *state.connection.lock().map_err(|e| e.to_string())? = ConnectionStatus {
         connected: true,
-        server_url: serverUrl,
+        server_url: server_url,
         reconnecting: false,
         agent_count: agents.len() as i32,
     };
@@ -86,11 +86,11 @@ pub async fn get_connection_status(state: State<'_, AppState>) -> Result<Connect
     state.connection.lock().map_err(|e| e.to_string()).map(|c| c.clone())
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "camelCase")]
 #[allow(dead_code)]
-pub async fn save_settings_cmd(serverUrl: String, token: String) -> Result<(), String> {
+pub async fn save_settings_cmd(server_url: String, token: String) -> Result<(), String> {
     let s = Settings {
-        server_url: serverUrl,
+        server_url,
         token,
         auto_discover: true,
     };
