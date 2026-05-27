@@ -1,13 +1,16 @@
 const Database = require('better-sqlite3');
 const path = require('path');
 
-const DB_PATH = process.env.CAM_DB_PATH || path.join(__dirname, '../../data/cam.db');
+function getDbPath() {
+  return process.env.CAM_DB_PATH || path.join(__dirname, '../../data/cam.db');
+}
 
 let db;
 
 function getDb() {
   if (!db) {
-    db = new Database(DB_PATH);
+    const dbPath = getDbPath();
+    db = new Database(dbPath);
     db.pragma('journal_mode = WAL');
     db.pragma('foreign_keys = ON');
     initSchema();
@@ -59,4 +62,10 @@ function closeDb() {
   }
 }
 
-module.exports = { getDb, closeDb };
+function resetDb() {
+  if (db) {
+    db.exec('DELETE FROM messages; DELETE FROM devices; DELETE FROM agents;');
+  }
+}
+
+module.exports = { getDb, closeDb, resetDb };
