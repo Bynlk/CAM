@@ -1,0 +1,158 @@
+const { getDb } = require('./db/schema');
+const { v4: uuidv4 } = require('uuid');
+
+const HEARTBEAT_TIMEOUT_MS = 30000;
+
+const VALID_STATES = ['IDLE', 'RUNNING', 'RETRYING', 'COMPLETED', 'ERROR'];
+
+const STATE_TRANSITIONS = {
+  IDLE: ['RUNNING'],
+  RUNNING: ['RETRYING', 'COMPLETED', 'ERROR'],
+  RETRYING: ['RUNNING', 'ERROR'],
+  COMPLETED: ['IDLE'],
+  ERROR: [],
+};
+
+let heartbeatTimer = null;
+
+function registerAgent(id, name, projectPath) {
+  const db = getDb();
+  const now = Date.now();
+  const stmt = db.prepare(`
+    INSERT INTO agents (id, name, status, project_path, last_heartbeat, created_at, updated_at)
+    VALUES (?, ?, 'IDLE', ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      project_path = excluded.project_path,
+      last_heartbeat = excluded.last_heartbeat,
+      updated_at = excluded.updated_at
+  `);
+  stmt.run(id, name, projectPath, now, now, now);
+  return getAgent(id);
+}
+
+function getAgent(id) {
+  const db = getDb();
+  return db.prepare('SELECT * FROM agents WHERE id = ?').get(id);
+}
+
+function getAgents(status, limit = 20, offset = 0) {
+  const db = getDb();
+  let query = 'SELECT * FROM agents';
+  let countQuery = 'SELECT COUNT(*) as total FROM agents';
+  const params = [];
+
+  if (status) {
+    query += ' WHERE status = ?';
+    countQuery += ' WHERE status = ?';
+    params.push(status);
+  }
+
+  query += ' ORDER BY updated_at DESC LIMIT ? OFFSET ?';
+
+  const agents = db.prepare(query).all(...params, limit, offset);
+  const { total } = db.prepare(countQuery).get(...params);
+
+  return { agents, total };
+}
+
+function updateStatus(agentId, newStatus) {
+  if (!VALID_STATES.includes(newStatus)) {
+    throw new Error(`Invalid status: ${newStatus}`);
+  }
+
+  const agent = getAgent(agentId);
+  if (!agent) throw new Error(`Agent not found: ${agentId}`);
+
+  const allowed = STATE_TRANSITIONS[agent.status] || [];
+  if (!allowed.includes(newStatus)) {
+    throw new Error(`Invalid transition: ${agent.status} → ${newStatus}`);
+  }
+
+  const db = getDb();
+  db.prepare('UPDATE agents SET status = ?, updated_at = ? WHERE id = ?')
+    .run(newStatus, Date.now(), agentId);
+
+  return getAgent(agentId);
+}
+
+function heartbeat(agentId) {
+  const db = getDb();
+  const now = Date.now();
+  db.prepare('UPDATE agents SET last_heartbeat = ?, updated_at = ? WHERE id = ?')
+    .run(now, now, agentId);
+}
+
+function addMessage(agentId, eventType, content, toolName, toolInput, toolResult, truncated = false) {
+  const db = getDb();
+  const id = uuidv4();
+  const now = Date.now();
+  db.prepare(`
+    INSERT INTO messages (id, agent_id, event_type, content, tool_name, tool_input, tool_result, timestamp, truncated)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, agentId, eventType, content || null, toolName || null, toolInput || null, toolResult || null, now, truncated ? 1 : 0);
+  return { id, agentId, eventType, content, toolName, toolInput, toolResult, timestamp: now, truncated };
+}
+
+function getMessages(agentId, before = null, limit = 50) {
+  const db = getDb();
+  let query = 'SELECT * FROM messages WHERE agent_id = ?';
+  const params = [agentId];
+
+  if (before) {
+    query += ' AND timestamp < ?';
+    params.push(before);
+  }
+
+  query += ' ORDER BY timestamp DESC LIMIT ?';
+  params.push(limit);
+
+  const messages = db.prepare(query).all(...params);
+  const hasMore = messages.length === limit;
+  return { messages: messages.reverse(), hasMore };
+}
+
+function checkHeartbeats() {
+  const db = getDb();
+  const threshold = Date.now() - HEARTBEAT_TIMEOUT_MS;
+  const stale = db.prepare(
+    "SELECT id FROM agents WHERE status IN ('RUNNING', 'RETRYING') AND last_heartbeat < ?"
+  ).all(threshold);
+
+  for (const { id } of stale) {
+    try {
+      const db2 = getDb();
+      db2.prepare("UPDATE agents SET status = 'ERROR', updated_at = ? WHERE id = ?")
+        .run(Date.now(), id);
+    } catch (_e) { /* already ERROR */ }
+  }
+  return stale.length;
+}
+
+function startHeartbeatMonitor() {
+  if (heartbeatTimer) return;
+  heartbeatTimer = setInterval(checkHeartbeats, 5000);
+  heartbeatTimer.unref();
+}
+
+function stopHeartbeatMonitor() {
+  if (heartbeatTimer) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+}
+
+module.exports = {
+  registerAgent,
+  getAgent,
+  getAgents,
+  updateStatus,
+  heartbeat,
+  addMessage,
+  getMessages,
+  checkHeartbeats,
+  startHeartbeatMonitor,
+  stopHeartbeatMonitor,
+  HEARTBEAT_TIMEOUT_MS,
+  VALID_STATES,
+};
