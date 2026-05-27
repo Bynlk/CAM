@@ -46,17 +46,29 @@ function parseHookEvent(body) {
   let truncated = false;
 
   if (event === 'PreToolUse') {
-    toolName = data?.tool_name || data?.tool || null;
-    const inputStr = JSON.stringify(data?.input || data?.tool_input || {});
-    const result = truncate(inputStr);
-    toolInput = result.text;
-    truncated = result.truncated;
+    if (data?.type === 'text_delta' || data?.type === 'text') {
+      content = data?.content || data?.text || null;
+    } else if (data?.type === 'thinking_start') {
+      content = '[Thinking...]';
+    } else if (data?.type === 'thinking_end') {
+      content = '[Thinking complete]';
+    } else {
+      toolName = data?.tool_name || data?.tool || null;
+      const inputStr = JSON.stringify(data?.input || data?.tool_input || {});
+      const result = truncate(inputStr);
+      toolInput = result.text;
+      truncated = result.truncated;
+    }
   } else if (event === 'PostToolUse') {
-    toolName = data?.tool_name || data?.tool || null;
-    const resultStr = JSON.stringify(data?.result || data?.output || {});
-    const result = truncate(resultStr);
-    toolResult = result.text;
-    truncated = result.truncated;
+    if (data?.type === 'thinking_end') {
+      content = '[Thinking complete]';
+    } else {
+      toolName = data?.tool_name || data?.tool || null;
+      const resultStr = JSON.stringify(data?.result || data?.output || {});
+      const result = truncate(resultStr);
+      toolResult = result.text;
+      truncated = result.truncated;
+    }
   } else if (event === 'Stop' || event === 'SubagentStop') {
     content = data?.message || data?.summary || 'Agent completed';
   } else if (event === 'Notification') {
