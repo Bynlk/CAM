@@ -1,0 +1,7 @@
+.dashboard { padding: var(--spacing-lg); flex: 1; overflow-y: auto; }
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--spacing-md);
+}
+.agent-card { animation: fadeIn 0.3s ease; }
