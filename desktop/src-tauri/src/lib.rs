@@ -8,6 +8,7 @@ pub mod sse;
 pub mod discovery;
 pub mod commands;
 pub mod tray;
+pub mod window_state;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
