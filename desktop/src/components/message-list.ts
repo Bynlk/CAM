@@ -15,6 +15,10 @@ export function createMessageList(agentId: string): HTMLElement {
   let loadingMore = false;
   let hasMore = true;
   let oldestTimestamp: number | null = null;
+  const MAX_DOM_MESSAGES = 2000;
+  let messageCount = 0;
+  const pendingMessages: Message[] = [];
+  let rafScheduled = false;
 
   container.addEventListener('scroll', () => {
     const { scrollTop, scrollHeight, clientHeight } = container;
@@ -72,6 +76,25 @@ export function createMessageList(agentId: string): HTMLElement {
     }
   }
 
+  function flushPending() {
+    rafScheduled = false;
+    const fragment = document.createDocumentFragment();
+    for (const msg of pendingMessages) {
+      const el = createMessageElement(msg);
+      if (el) fragment.appendChild(el);
+    }
+    pendingMessages.length = 0;
+    container.appendChild(fragment);
+    messageCount = container.children.length;
+    if (messageCount > MAX_DOM_MESSAGES) {
+      const excess = messageCount - MAX_DOM_MESSAGES;
+      for (let i = 0; i < excess; i++) {
+        container.removeChild(container.firstChild!);
+      }
+    }
+    scrollToBottom();
+  }
+
   function createMessageElement(msg: Message): HTMLElement | null {
     switch (msg.eventType) {
       case 'text_delta':
@@ -89,25 +112,18 @@ export function createMessageList(agentId: string): HTMLElement {
   }
 
   function appendMessage(msg: Message) {
-    let el: HTMLElement;
-
     switch (msg.eventType) {
-      case 'text_delta':
-      case 'complete':
-        el = createMessageBubble(msg);
-        currentThinkingBlock = null;
-        break;
       case 'thinking_start':
         currentThinkingBlock = createThinkingBlock();
-        el = currentThinkingBlock;
-        break;
+        container.appendChild(currentThinkingBlock);
+        scrollToBottom();
+        return;
       case 'thinking_delta':
         if (currentThinkingBlock) {
           appendThinkingContent(currentThinkingBlock, msg.content || '');
           scrollToBottom();
           return;
         }
-        el = createMessageBubble(msg);
         break;
       case 'thinking_end':
         if (currentThinkingBlock) {
@@ -116,27 +132,16 @@ export function createMessageList(agentId: string): HTMLElement {
           scrollToBottom();
           return;
         }
-        el = createMessageBubble(msg);
-        break;
-      case 'tool_use':
-        el = createToolCallCard(msg);
-        currentThinkingBlock = null;
-        break;
-      case 'tool_result':
-        el = createToolResultCard(msg);
-        currentThinkingBlock = null;
-        break;
-      case 'error':
-        el = createErrorBubble(msg);
-        currentThinkingBlock = null;
         break;
       default:
-        el = createMessageBubble(msg);
         currentThinkingBlock = null;
     }
 
-    container.appendChild(el);
-    scrollToBottom();
+    pendingMessages.push(msg);
+    if (!rafScheduled) {
+      rafScheduled = true;
+      requestAnimationFrame(flushPending);
+    }
   }
 
   (container as any).__appendMessage = appendMessage;
