@@ -1,1 +1,6 @@
-document.querySelector<HTMLDivElement>('#app')!.innerHTML = '<h1>CAM Desktop</h1>';
+import './styles/variables.css';
+import './styles/theme.css';
+import './styles/global.css';
+import './styles/animations.css';
+import { initApp } from './components/app';
+initApp();

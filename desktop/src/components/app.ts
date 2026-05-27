@@ -1,0 +1,67 @@
+import { router } from '../router';
+import { api } from '../api';
+import { subscribeToEvents } from '../events';
+import { createHeader } from './header';
+import { createConnectionBanner, updateConnectionBanner } from './connection-banner';
+import { showToast } from './toast';
+import type { ConnectionStatus } from '../types';
+
+export async function initApp() {
+  const app = document.querySelector<HTMLDivElement>('#app')!;
+  app.innerHTML = '';
+
+  const header = createHeader();
+  app.appendChild(header);
+
+  const banner = createConnectionBanner();
+  app.appendChild(banner);
+
+  const main = document.createElement('main');
+  main.className = 'app-main';
+  main.style.cssText = 'flex:1;overflow-y:auto;';
+  app.appendChild(main);
+
+  router.on('dashboard', async () => {
+    const { createDashboard } = await import('./dashboard');
+    main.innerHTML = '';
+    main.appendChild(createDashboard());
+  });
+
+  router.on('monitor', async (params) => {
+    const { createMonitor } = await import('./monitor');
+    main.innerHTML = '';
+    main.appendChild(createMonitor(params.agentId));
+  });
+
+  router.on('settings', async () => {
+    const { createSettings } = await import('./settings');
+    main.innerHTML = '';
+    main.appendChild(createSettings());
+  });
+
+  try {
+    const settings = await api.loadSettings();
+    if (settings.serverUrl && settings.token) {
+      await api.connectServer(settings.serverUrl, settings.token);
+      showToast('已连接到服务器', 'success');
+    }
+  } catch (e) {
+    console.warn('Auto-connect failed:', e);
+  }
+
+  subscribeToEvents({
+    onAgentUpdate: (agent) => {
+      document.dispatchEvent(new CustomEvent('agent-update', { detail: agent }));
+    },
+    onConnectionStatus: (status) => {
+      updateConnectionBanner(banner, status as ConnectionStatus);
+      document.dispatchEvent(new CustomEvent('connection-change', { detail: status }));
+    },
+    onMessage: (msg) => {
+      document.dispatchEvent(new CustomEvent('new-message', { detail: msg }));
+    },
+  });
+
+  router.init();
+  router.navigate('dashboard');
+}
