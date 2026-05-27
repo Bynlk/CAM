@@ -1,5 +1,3 @@
-import { escapeHtml } from '../utils';
-
 export function createThinkingBlock(): HTMLElement {
   const block = document.createElement('div');
   block.className = 'thinking-block';
