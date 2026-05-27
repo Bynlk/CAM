@@ -1,6 +1,7 @@
 const { broadcast } = require('./sse-server');
 const { addMessage, getAgent, updateStatus, heartbeat } = require('./agent-manager');
 const { truncate } = require('./utils/truncate');
+const { sendPush } = require('./fcm-service');
 
 const EVENT_MAP = {
   PreToolUse: 'tool_use',
@@ -97,6 +98,15 @@ function parseHookEvent(body) {
     name: updatedAgent.name,
     timestamp: Date.now(),
   });
+
+  // Send FCM push for complete/error events
+  if (event === 'Stop' || event === 'SubagentStop') {
+    const summary = content ? content.slice(0, 40) : 'Task completed';
+    sendPush(`${updatedAgent.name} completed`, summary, agentId);
+  } else if (event === 'Notification') {
+    const errorMsg = content ? content.slice(0, 40) : 'Unknown error';
+    sendPush(`${updatedAgent.name} error`, errorMsg, agentId);
+  }
 
   return msg;
 }

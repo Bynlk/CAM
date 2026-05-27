@@ -7,8 +7,10 @@ const agentsRouter = require('./routes/agents');
 const messagesRouter = require('./routes/messages');
 const streamRouter = require('./routes/stream');
 const hooksRouter = require('./routes/hooks');
+const devicesRouter = require('./routes/devices');
 const { startPing } = require('./sse-server');
 const { startHeartbeatMonitor } = require('./agent-manager');
+const { initFcm } = require('./fcm-service');
 const { authMiddleware } = require('./middleware/auth');
 
 const app = express();
@@ -27,6 +29,7 @@ app.use('/', agentsRouter);
 app.use('/', messagesRouter);
 app.use('/', streamRouter);
 app.use('/', hooksRouter);
+app.use('/', devicesRouter);
 
 // Error handler
 app.use((err, _req, res, _next) => {
@@ -37,6 +40,7 @@ app.use((err, _req, res, _next) => {
 const PORT = process.env.CAM_PORT || 3000;
 
 if (require.main === module) {
+  initFcm();
   app.listen(PORT, () => {
     console.log(`CAM server listening on port ${PORT}`);
     startPing();
