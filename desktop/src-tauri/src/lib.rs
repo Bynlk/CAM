@@ -24,6 +24,7 @@ pub fn run() {
             commands::save_settings_cmd,
             commands::load_settings_cmd,
             commands::start_discovery,
+            commands::send_notification,
         ])
         .setup(|app| {
             tray::setup_tray(app)?;

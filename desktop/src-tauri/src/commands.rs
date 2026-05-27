@@ -114,3 +114,10 @@ pub async fn start_discovery(state: State<'_, AppState>, app: tauri::AppHandle) 
     });
     Ok(())
 }
+
+#[tauri::command]
+#[allow(dead_code)]
+pub async fn send_notification(title: String, body: String) -> Result<(), String> {
+    tracing::info!("Notification: {} - {}", title, body);
+    Ok(())
+}
