@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "com.cam.app"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.cam.app"
