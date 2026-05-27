@@ -3,6 +3,7 @@ import { createMessageBubble } from './message-bubble';
 import { createThinkingBlock, appendThinkingContent, finishThinking } from './thinking-block';
 import { createToolCallCard, createToolResultCard } from './tool-card';
 import { createErrorBubble } from './error-bubble';
+import { api } from '../api';
 
 export function createMessageList(agentId: string): HTMLElement {
   const container = document.createElement('div');
@@ -11,11 +12,41 @@ export function createMessageList(agentId: string): HTMLElement {
 
   let autoScroll = true;
   let currentThinkingBlock: HTMLElement | null = null;
+  let loadingMore = false;
+  let hasMore = true;
+  let oldestTimestamp: number | null = null;
 
   container.addEventListener('scroll', () => {
     const { scrollTop, scrollHeight, clientHeight } = container;
     autoScroll = scrollHeight - scrollTop - clientHeight < 50;
+
+    if (scrollTop < 50 && !loadingMore && hasMore) {
+      loadMore();
+    }
   });
+
+  async function loadMore() {
+    if (loadingMore || !hasMore) return;
+    loadingMore = true;
+    const prevHeight = container.scrollHeight;
+    try {
+      const messages = await api.getMessages(agentId, oldestTimestamp || undefined, 50);
+      if (messages.length === 0) {
+        hasMore = false;
+        return;
+      }
+      for (const msg of messages) {
+        const el = createMessageElement(msg);
+        if (el) container.insertBefore(el, container.firstChild);
+      }
+      oldestTimestamp = messages[0].timestamp;
+      container.scrollTop = container.scrollHeight - prevHeight;
+    } catch (e) {
+      console.warn('Failed to load more messages:', e);
+    } finally {
+      loadingMore = false;
+    }
+  }
 
   const scrollBtn = document.createElement('button');
   scrollBtn.className = 'scroll-bottom-btn';
@@ -38,6 +69,22 @@ export function createMessageList(agentId: string): HTMLElement {
       container.scrollTop = container.scrollHeight;
     } else {
       scrollBtn.style.display = 'block';
+    }
+  }
+
+  function createMessageElement(msg: Message): HTMLElement | null {
+    switch (msg.eventType) {
+      case 'text_delta':
+      case 'complete':
+        return createMessageBubble(msg);
+      case 'tool_use':
+        return createToolCallCard(msg);
+      case 'tool_result':
+        return createToolResultCard(msg);
+      case 'error':
+        return createErrorBubble(msg);
+      default:
+        return createMessageBubble(msg);
     }
   }
 
