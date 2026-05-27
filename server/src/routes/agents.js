@@ -1,5 +1,5 @@
 const { Router } = require('express');
-const { registerAgent, getAgent, getAgents } = require('../agent-manager');
+const { registerAgent, getAgent, getAgents, heartbeat, updateStatus } = require('../agent-manager');
 
 const router = Router();
 
@@ -36,6 +36,28 @@ router.get('/api/agents/:id', (req, res) => {
     res.json(agent);
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/agents/:id/heartbeat
+router.post('/api/agents/:id/heartbeat', (req, res) => {
+  try {
+    heartbeat(req.params.id);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PATCH /api/agents/:id/status
+router.patch('/api/agents/:id/status', (req, res) => {
+  try {
+    const { status } = req.body;
+    if (!status) return res.status(400).json({ error: 'status is required' });
+    const agent = updateStatus(req.params.id, status);
+    res.json(agent);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
 });
 
