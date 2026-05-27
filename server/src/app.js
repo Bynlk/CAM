@@ -16,7 +16,11 @@ const { authMiddleware } = require('./middleware/auth');
 const app = express();
 
 app.use(helmet());
-app.use(cors());
+const CAM_CORS = process.env.CAM_CORS || '*';
+app.use(cors({
+  origin: CAM_CORS === '*' ? '*' : CAM_CORS.split(',').map(s => s.trim()),
+  credentials: true,
+}));
 app.use(morgan('short'));
 app.use(express.json({ limit: '1mb' }));
 
