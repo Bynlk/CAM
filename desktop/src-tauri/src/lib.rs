@@ -7,6 +7,7 @@ pub mod db;
 pub mod sse;
 pub mod discovery;
 pub mod commands;
+pub mod tray;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -23,6 +24,10 @@ pub fn run() {
             commands::load_settings_cmd,
             commands::start_discovery,
         ])
+        .setup(|app| {
+            tray::setup_tray(app)?;
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
