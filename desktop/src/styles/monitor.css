@@ -1,0 +1,6 @@
+.monitor { display: flex; height: 100%; }
+.monitor-sidebar { width: 240px; border-right: 1px solid var(--border-color); background: var(--bg-secondary); overflow-y: auto; transition: width var(--transition-normal); }
+.monitor-sidebar.collapsed { width: 48px; }
+.monitor-main { flex: 1; display: flex; flex-direction: column; }
+.message-area { flex: 1; overflow-y: auto; padding: var(--spacing-md); }
+.message-area .message-bubble { margin-bottom: var(--spacing-sm); }
