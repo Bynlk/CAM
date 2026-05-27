@@ -1,6 +1,5 @@
 import { api } from '../api';
 import { createStatusDot } from './status-dot';
-import type { Agent } from '../types';
 
 export function createSidebar(currentAgentId: string, onSwitch: (id: string) => void): HTMLElement {
   const sidebar = document.createElement('aside');
