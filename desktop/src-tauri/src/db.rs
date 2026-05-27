@@ -166,3 +166,64 @@ pub fn get_message_count(conn: &Connection, agent_id: &str) -> CamResult<i64> {
     )?;
     Ok(count)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        conn
+    }
+
+    #[test]
+    fn test_upsert_and_get_agent() {
+        let conn = test_db();
+        let agent = Agent {
+            id: "a1".into(),
+            name: "Test".into(),
+            status: AgentStatus::Idle,
+            project_path: None,
+            last_heartbeat: 1000,
+            created_at: 1000,
+            updated_at: 1000,
+        };
+        upsert_agent(&conn, &agent).unwrap();
+        let agents = get_agents(&conn).unwrap();
+        assert_eq!(agents.len(), 1);
+        assert_eq!(agents[0].id, "a1");
+    }
+
+    #[test]
+    fn test_insert_and_get_messages() {
+        let conn = test_db();
+        let agent = Agent {
+            id: "a1".into(),
+            name: "Test".into(),
+            status: AgentStatus::Idle,
+            project_path: None,
+            last_heartbeat: 1000,
+            created_at: 1000,
+            updated_at: 1000,
+        };
+        upsert_agent(&conn, &agent).unwrap();
+
+        let msg = Message {
+            id: "m1".into(),
+            agent_id: "a1".into(),
+            event_type: "text_delta".into(),
+            content: Some("hello".into()),
+            tool_name: None,
+            tool_input: None,
+            tool_result: None,
+            timestamp: 1000,
+            truncated: false,
+        };
+        insert_message(&conn, &msg).unwrap();
+
+        let messages = get_messages(&conn, "a1", None, 50).unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].content, Some("hello".into()));
+    }
+}
