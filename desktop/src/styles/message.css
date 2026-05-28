@@ -257,7 +257,11 @@
   background: var(--danger-bg);
   border: 1px solid var(--danger-border);
   border-radius: var(--radius-md);
-  animation: fadeIn var(--duration-normal) var(--ease-out), shake 0.5s ease-in-out;
+  animation: fadeIn var(--duration-normal) var(--ease-out);
+}
+
+.error-bubble.shake {
+  animation: shake 0.5s ease-in-out;
 }
 
 .error-bubble-content {

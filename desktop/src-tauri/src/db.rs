@@ -43,7 +43,8 @@ fn init_schema(conn: &Connection) -> CamResult<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_messages_agent_id ON messages(agent_id);
         CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp);
-        CREATE INDEX IF NOT EXISTS idx_messages_event_type ON messages(event_type);"
+        CREATE INDEX IF NOT EXISTS idx_messages_event_type ON messages(event_type);
+        CREATE INDEX IF NOT EXISTS idx_messages_agent_event ON messages(agent_id, event_type);"
     )?;
     Ok(())
 }
