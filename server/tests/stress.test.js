@@ -159,6 +159,6 @@ describe('Stress Test', () => {
     expect(res.data.truncated).toBe(true);
 
     const msgRes = await makeRequest('GET', '/api/agents/large-msg/messages');
-    expect(msgRes.data.messages[0].truncated).toBe(1);
+    expect(msgRes.data.messages[0].truncated).toBe(true);
   }, 10000);
 });

@@ -15,6 +15,8 @@ const { authMiddleware } = require('./middleware/auth');
 const rateLimiter = require('./middleware/rate-limit');
 
 const app = express();
+const PORT = process.env.CAM_PORT || 3000;
+const BIND = process.env.CAM_BIND || '127.0.0.1';
 
 app.use(helmet());
 const CAM_CORS = process.env.CAM_CORS || '*';
@@ -44,9 +46,6 @@ app.use((err, _req, res, _next) => {
   console.error(err.stack);
   res.status(500).json({ error: 'Internal server error' });
 });
-
-const PORT = process.env.CAM_PORT || 3000;
-const BIND = process.env.CAM_BIND || '127.0.0.1';
 
 if (require.main === module) {
   initFcm();

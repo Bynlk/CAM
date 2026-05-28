@@ -178,7 +178,7 @@ describe('SSE Integration', () => {
     });
     const res = await makeRequest('GET', '/api/agents/integ-3/messages');
     expect(res.data.messages.length).toBe(1);
-    expect(res.data.messages[0].event_type).toBe('tool_use');
+    expect(res.data.messages[0].eventType).toBe('tool_use');
   });
 
   test('health endpoint is public', async () => {

@@ -30,14 +30,14 @@ describe('Agent Manager', () => {
     expect(agent.id).toBe('new-1');
     expect(agent.name).toBe('New Agent');
     expect(agent.status).toBe('IDLE');
-    expect(agent.project_path).toBe('/path');
+    expect(agent.projectPath).toBe('/path');
   });
 
   test('registerAgent upserts on duplicate id', () => {
     registerAgent('test-1', 'Updated Name', '/new-path');
     const agent = getAgent('test-1');
     expect(agent.name).toBe('Updated Name');
-    expect(agent.project_path).toBe('/new-path');
+    expect(agent.projectPath).toBe('/new-path');
   });
 
   test('getAgent returns agent by id', () => {
@@ -103,10 +103,10 @@ describe('Agent Manager', () => {
     expect(() => updateStatus('nonexistent', 'RUNNING')).toThrow('not found');
   });
 
-  test('heartbeat updates last_heartbeat', () => {
-    const before = getAgent('test-1').last_heartbeat;
+  test('heartbeat updates lastHeartbeat', () => {
+    const before = getAgent('test-1').lastHeartbeat;
     heartbeat('test-1');
-    const after = getAgent('test-1').last_heartbeat;
+    const after = getAgent('test-1').lastHeartbeat;
     expect(after).toBeGreaterThanOrEqual(before);
   });
 
