@@ -195,16 +195,34 @@ function checkHeartbeats() {
   return stale.length;
 }
 
+function cleanupOldMessages() {
+  const db = getDb();
+  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const result = db.prepare('DELETE FROM messages WHERE timestamp < ?').run(sevenDaysAgo);
+  if (result.changes > 0) {
+    console.log(`Cleaned up ${result.changes} old messages`);
+  }
+}
+
+let cleanupTimer = null;
+
 function startHeartbeatMonitor() {
   if (heartbeatTimer) return;
   heartbeatTimer = setInterval(checkHeartbeats, 5000);
   heartbeatTimer.unref();
+  // Cleanup old messages every hour
+  cleanupTimer = setInterval(cleanupOldMessages, 3600000);
+  cleanupTimer.unref();
 }
 
 function stopHeartbeatMonitor() {
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
+  }
+  if (cleanupTimer) {
+    clearInterval(cleanupTimer);
+    cleanupTimer = null;
   }
 }
 
