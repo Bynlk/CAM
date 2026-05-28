@@ -1,6 +1,6 @@
 import type { Message } from '../types';
 import { createMessageBubble } from './message-bubble';
-import { createThinkingBlock, appendThinkingContent, finishThinking } from './thinking-block';
+import { createThinkingBlock, appendThinkingDelta, finishThinkingBlock } from './thinking-block';
 import { createToolCallCard, createToolResultCard } from './tool-card';
 import { createErrorBubble } from './error-bubble';
 import { api } from '../api';
@@ -120,14 +120,14 @@ export function createMessageList(agentId: string): HTMLElement {
         return;
       case 'thinking_delta':
         if (currentThinkingBlock) {
-          appendThinkingContent(currentThinkingBlock, msg.content || '');
+          appendThinkingDelta(currentThinkingBlock, msg.content || '');
           scrollToBottom();
           return;
         }
         break;
       case 'thinking_end':
         if (currentThinkingBlock) {
-          finishThinking(currentThinkingBlock);
+          finishThinkingBlock(currentThinkingBlock);
           currentThinkingBlock = null;
           scrollToBottom();
           return;

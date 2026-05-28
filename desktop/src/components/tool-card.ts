@@ -1,73 +1,86 @@
+import { toolIcon, checkIcon, copyIcon, chevronIcon } from '../icons';
 import type { Message } from '../types';
-import { escapeHtml } from '../utils';
 
-export function createToolCallCard(msg: Message): HTMLElement {
+export function createToolCallCard(message: Message): HTMLElement {
   const card = document.createElement('div');
-  card.className = 'tool-card tool-call';
-  card.style.cssText = `
-    background: var(--bg-card);
-    border-left: 3px solid #3b82f6;
-    border-radius: 4px;
-    padding: 8px 12px;
-    margin: 4px 0;
-    animation: fadeIn 0.2s ease;
-  `;
+  card.className = 'tool-card tool-card-call';
+
+  const bodyContent = message.toolInput
+    ? (typeof message.toolInput === 'string' ? message.toolInput : JSON.stringify(message.toolInput, null, 2))
+    : '';
 
   card.innerHTML = `
-    <div class="tool-header" style="display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;">
-      <span class="tool-icon">🔧</span>
-      <span class="tool-name" style="font-size:13px;font-weight:600;">${msg.toolName || 'Unknown Tool'}</span>
-      <span class="tool-toggle" style="margin-left:auto;color:var(--text-tertiary);">▸</span>
+    <div class="tool-card-header">
+      <span class="tool-card-icon">${toolIcon}</span>
+      <span class="tool-card-label">工具调用</span>
+      ${message.toolName ? `<span class="tool-card-name">${escapeHtml(message.toolName)}</span>` : ''}
+      <div class="tool-card-actions">
+        <button class="tool-card-copy" title="复制" aria-label="复制内容">${copyIcon}</button>
+        <span class="tool-card-expand">${chevronIcon}</span>
+      </div>
     </div>
-    <pre class="tool-body" style="display:none;margin-top:8px;font-size:12px;color:var(--text-secondary);white-space:pre-wrap;max-height:300px;overflow-y:auto;background:var(--bg-secondary);padding:8px;border-radius:4px;"></pre>
+    <div class="tool-card-body">${escapeHtml(bodyContent)}</div>
   `;
 
-  const body = card.querySelector('.tool-body')!;
-  const toggle = card.querySelector('.tool-toggle')!;
-  if (msg.toolInput) {
-    try { body.textContent = JSON.stringify(JSON.parse(msg.toolInput), null, 2); }
-    catch { body.textContent = msg.toolInput; }
-  }
-
-  card.querySelector('.tool-header')!.addEventListener('click', () => {
-    const hidden = (body as HTMLElement).style.display === 'none';
-    (body as HTMLElement).style.display = hidden ? 'block' : 'none';
-    toggle.textContent = hidden ? '▾' : '▸';
-  });
-
+  setupCardInteractions(card, bodyContent);
   return card;
 }
 
-export function createToolResultCard(msg: Message): HTMLElement {
+export function createToolResultCard(message: Message): HTMLElement {
   const card = document.createElement('div');
-  card.className = 'tool-card tool-result';
-  card.style.cssText = `
-    background: var(--bg-card);
-    border-left: 3px solid #22c55e;
-    border-radius: 4px;
-    padding: 8px 12px;
-    margin: 4px 0;
-    animation: fadeIn 0.2s ease;
-  `;
+  card.className = 'tool-card tool-card-result';
 
-  const content = msg.toolResult || '';
-  const truncated = content.length > 500;
+  const bodyContent = message.toolResult || message.content || '';
+  const displayContent = bodyContent.length > 500 ? bodyContent.slice(0, 500) + '...' : bodyContent;
+
   card.innerHTML = `
-    <div class="tool-header" style="display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;">
-      <span class="tool-icon">✅</span>
-      <span class="tool-name" style="font-size:13px;font-weight:600;">${msg.toolName || 'Result'}</span>
-      <span class="tool-toggle" style="margin-left:auto;color:var(--text-tertiary);">▸</span>
+    <div class="tool-card-header">
+      <span class="tool-card-icon">${checkIcon}</span>
+      <span class="tool-card-label">工具结果</span>
+      ${message.toolName ? `<span class="tool-card-name">${escapeHtml(message.toolName)}</span>` : ''}
+      <div class="tool-card-actions">
+        <button class="tool-card-copy" title="复制" aria-label="复制内容">${copyIcon}</button>
+        <span class="tool-card-expand">${chevronIcon}</span>
+      </div>
     </div>
-    <pre class="tool-body" style="display:none;margin-top:8px;font-size:12px;color:var(--text-secondary);white-space:pre-wrap;max-height:300px;overflow-y:auto;background:var(--bg-secondary);padding:8px;border-radius:4px;">${escapeHtml(truncated ? content.slice(0, 500) + '...' : content)}</pre>
+    <div class="tool-card-body">${escapeHtml(displayContent)}</div>
   `;
 
-  const body = card.querySelector('.tool-body')!;
-  const toggle = card.querySelector('.tool-toggle')!;
-  card.querySelector('.tool-header')!.addEventListener('click', () => {
-    const hidden = (body as HTMLElement).style.display === 'none';
-    (body as HTMLElement).style.display = hidden ? 'block' : 'none';
-    toggle.textContent = hidden ? '▾' : '▸';
+  setupCardInteractions(card, bodyContent);
+  return card;
+}
+
+function setupCardInteractions(card: HTMLElement, content: string): void {
+  const header = card.querySelector('.tool-card-header')!;
+  header.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('.tool-card-copy')) return;
+    card.classList.toggle('expanded');
   });
 
-  return card;
+  const copyBtn = card.querySelector('.tool-card-copy')!;
+  copyBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(content);
+      copyBtn.innerHTML = checkIcon;
+      copyBtn.classList.add('copied');
+      setTimeout(() => {
+        copyBtn.innerHTML = copyIcon;
+        copyBtn.classList.remove('copied');
+      }, 2000);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = content;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+  });
+}
+
+function escapeHtml(str: string): string {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
 }

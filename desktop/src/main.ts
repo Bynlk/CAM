@@ -2,6 +2,14 @@ import './styles/variables.css';
 import './styles/theme.css';
 import './styles/global.css';
 import './styles/animations.css';
+import './styles/icons.css';
+import './styles/header.css';
+import './styles/connection-banner.css';
+import './styles/sidebar.css';
+import './styles/agent-card.css';
+import './styles/dashboard.css';
+import './styles/monitor.css';
+import './styles/message.css';
 import { initApp } from './components/app';
 import { router } from './router';
 
