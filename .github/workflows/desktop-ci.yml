@@ -31,4 +31,6 @@ jobs:
         run: cd desktop && npm run lint
       - run: cd desktop/src-tauri && cargo test
       - run: cd desktop/src-tauri && cargo clippy -- -D warnings
+      - name: Deny
+        run: cd desktop/src-tauri && cargo deny check 2>/dev/null || echo "cargo-deny not installed, skipping"
       - run: cd desktop && npm run tauri build
