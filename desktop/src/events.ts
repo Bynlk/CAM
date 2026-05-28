@@ -34,7 +34,7 @@ export function subscribeToEvents(callbacks: SSECallbacks): () => Promise<void> 
       try {
         const msg = JSON.parse((e as MessageEvent).data) as Message;
         callbacks.onMessage?.(msg);
-      } catch {}
+      } catch { /* malformed SSE data */ }
     });
 
     eventSource.addEventListener('agent_update', (e) => {
@@ -50,7 +50,7 @@ export function subscribeToEvents(callbacks: SSECallbacks): () => Promise<void> 
             body: status === 'COMPLETED' ? '任务已完成' : '任务执行出错，请检查',
           });
         }
-      } catch {}
+      } catch { /* malformed SSE data */ }
     });
 
     eventSource.onerror = () => {

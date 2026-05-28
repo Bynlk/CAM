@@ -9,6 +9,6 @@ export function updateStatusDot(dot: HTMLElement, status: string): void {
   if (dot.dataset.status === status) return;
   dot.dataset.status = status;
   dot.style.animation = 'none';
-  dot.offsetHeight;
+  void dot.offsetHeight; // force reflow
   dot.style.animation = '';
 }
