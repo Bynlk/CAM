@@ -1,6 +1,8 @@
 type Route = 'dashboard' | 'monitor' | 'settings';
 type RouteHandler = (params: Record<string, string>) => void;
 
+const VALID_ROUTES: Route[] = ['dashboard', 'monitor', 'settings'];
+
 class Router {
   private handlers = new Map<Route, RouteHandler>();
   private _currentRoute: Route = 'dashboard';
@@ -26,6 +28,10 @@ class Router {
   private parseHash() {
     const hash = window.location.hash.slice(1) || 'dashboard';
     const [route, agentId] = hash.split('/') as [Route, string?];
+    if (!VALID_ROUTES.includes(route)) {
+      window.location.hash = '#dashboard';
+      return;
+    }
     this._currentRoute = route;
     this._currentParams = agentId ? { agentId } : {};
     this.handlers.get(route)?.(this._currentParams);

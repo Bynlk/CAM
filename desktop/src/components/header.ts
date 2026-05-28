@@ -1,4 +1,5 @@
 import { settingsIcon } from '../icons';
+import { router } from '../router';
 
 export function createHeader(): HTMLElement {
   const header = document.createElement('header');
@@ -30,7 +31,7 @@ export function createHeader(): HTMLElement {
 
   const settingsBtn = header.querySelector('#settings-btn') as HTMLButtonElement;
   settingsBtn.addEventListener('click', () => {
-    window.location.hash = '#settings';
+    router.navigate('settings');
   });
 
   return header;

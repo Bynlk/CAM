@@ -1,5 +1,5 @@
 import { api } from '../api';
-import { serverIcon, bellIcon, phoneIcon, backIcon } from '../icons';
+import { serverIcon, bellIcon, phoneIcon, backIcon, infoIcon } from '../icons';
 import { showToast } from './toast';
 import { router } from '../router';
 
@@ -34,13 +34,13 @@ export function createSettings(): HTMLElement {
       </div>
       <div class="settings-item">
         <div class="settings-item-info">
-          <div class="settings-item-label">系统通知</div>
+          <label class="settings-item-label" for="notification-toggle">系统通知</label>
           <div class="settings-item-desc">Agent 完成或出错时发送通知</div>
         </div>
-        <label class="toggle">
+        <div class="toggle">
           <input type="checkbox" id="notification-toggle">
-          <span class="toggle-slider"></span>
-        </label>
+          <label class="toggle-slider" for="notification-toggle"></label>
+        </div>
       </div>
     </div>
 
@@ -59,6 +59,27 @@ export function createSettings(): HTMLElement {
         </summary>
         <div class="settings-connection-info" id="connection-info">加载中...</div>
       </details>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-header">
+        ${infoIcon}
+        <span>关于</span>
+      </div>
+      <div class="settings-item">
+        <div class="settings-item-info">
+          <div class="settings-item-label">CAM Desktop</div>
+          <div class="settings-item-desc">v1.0.0 · Claude Agent Monitor</div>
+        </div>
+      </div>
+      <div class="settings-item">
+        <div class="settings-item-info">
+          <div class="settings-item-desc">
+            实时监控 Claude Code Agent 运行状态<br>
+            MIT License · Copyright 2026 CAM
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="settings-version">CAM Desktop v1.0.0</div>
@@ -88,7 +109,9 @@ export function createSettings(): HTMLElement {
   const toggle = container.querySelector('#notification-toggle') as HTMLInputElement;
   api.loadSettings().then(settings => {
     toggle.checked = settings.notificationsEnabled !== false;
-  }).catch(() => {});
+  }).catch(err => {
+    console.error('Failed to load settings:', err);
+  });
 
   toggle.addEventListener('change', async () => {
     try {
@@ -103,16 +126,16 @@ export function createSettings(): HTMLElement {
   api.getConnectInfo().then(info => {
     const el = container.querySelector('#connection-info');
     if (el && info) {
-      el.textContent = `地址: ${info.url}\nToken: ${info.token || '无'}`;
+      el.textContent = `地址: ${info.url}`;
     }
 
-    // QR code
+    // QR code — encode cam://host:port without token (security fix)
     const qrContainer = container.querySelector('.qr-container') as HTMLElement;
     if (qrContainer && info) {
       import('qrcode').then(async (QRCode) => {
         try {
           const canvas = document.createElement('canvas');
-          await QRCode.toCanvas(canvas, JSON.stringify(info), {
+          await QRCode.toCanvas(canvas, `cam://${info.host}:${info.port}`, {
             width: 180,
             margin: 2,
           });

@@ -1,4 +1,6 @@
 import { messageIcon, clockIcon, toolIcon } from '../icons';
+import { escapeHtml, formatRelativeTime, formatDuration, statusLabel } from '../utils';
+import { router } from '../router';
 import type { Agent } from '../types';
 
 export function createAgentCard(agent: Agent): HTMLElement {
@@ -38,13 +40,13 @@ export function createAgentCard(agent: Agent): HTMLElement {
   `;
 
   card.addEventListener('click', () => {
-    window.location.hash = `#monitor/${agent.id}`;
+    router.navigate('monitor', { agentId: agent.id });
   });
 
   card.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      window.location.hash = `#monitor/${agent.id}`;
+      router.navigate('monitor', { agentId: agent.id });
     }
   });
 
@@ -106,36 +108,3 @@ export function updateAgentCard(card: HTMLElement, agent: Agent): void {
   }
 }
 
-function statusLabel(status: string): string {
-  const labels: Record<string, string> = {
-    IDLE: '空闲',
-    RUNNING: '运行中',
-    RETRYING: '重试中',
-    COMPLETED: '已完成',
-    ERROR: '错误',
-  };
-  return labels[status] || status;
-}
-
-function escapeHtml(str: string): string {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
-}
-
-function formatRelativeTime(ts: string | number): string {
-  const now = Date.now();
-  const then = typeof ts === 'number' ? ts : new Date(ts).getTime();
-  const diff = now - then;
-  if (diff < 60000) return '刚刚';
-  if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`;
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)} 小时前`;
-  return `${Math.floor(diff / 86400000)} 天前`;
-}
-
-function formatDuration(ms: number): string {
-  if (ms < 1000) return `${ms}ms`;
-  if (ms < 60000) return `${Math.floor(ms / 1000)}s`;
-  if (ms < 3600000) return `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`;
-  return `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`;
-}
