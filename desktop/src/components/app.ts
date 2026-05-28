@@ -48,33 +48,37 @@ export async function initApp() {
     }));
   }
 
+  async function tryAutoConnect(): Promise<boolean> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const config = await fetch('http://localhost:3900/api/config', {
+        signal: controller.signal,
+      }).then(r => r.json());
+      clearTimeout(timeout);
+      if (config.token) {
+        await doConnect(`http://localhost:${config.port}`, config.token);
+        showToast('自动连接成功', 'success');
+        return true;
+      }
+    } catch (_) {
+      clearTimeout(timeout);
+    }
+    return false;
+  }
+
   try {
     const settings = await api.loadSettings();
     if (settings.serverUrl && settings.token) {
       await doConnect(settings.serverUrl, settings.token);
       showToast('已连接到服务器', 'success');
     } else {
-      // Try auto-connect: read token from server config endpoint
-      try {
-        const config = await fetch('http://localhost:3900/api/config').then(r => r.json());
-        if (config.token) {
-          await doConnect(`http://localhost:${config.port}`, config.token);
-          showToast('自动连接成功', 'success');
-          return;
-        }
-      } catch (_) {}
+      if (await tryAutoConnect()) return;
       showOnboarding(main);
     }
   } catch (e) {
     console.warn('Auto-connect failed:', e);
-    try {
-      const config = await fetch('http://localhost:3900/api/config').then(r => r.json());
-      if (config.token) {
-        await doConnect(`http://localhost:${config.port}`, config.token);
-        showToast('自动连接成功', 'success');
-        return;
-      }
-    } catch (_) {}
+    if (await tryAutoConnect()) return;
     showOnboarding(main);
   }
 
