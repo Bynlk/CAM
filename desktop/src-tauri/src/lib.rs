@@ -83,6 +83,7 @@ pub fn run() {
             let shutdown_handle = app_state.shutdown_tx.clone();
             let db_for_hb = app_state.db.clone();
             let db_for_cleanup = app_state.db.clone();
+            let db_for_scan = app_state.db.clone();
 
             tauri::async_runtime::spawn(async move {
                 let server_state = server::ServerState::new(db_arc, token_clone.clone(), initial_port);
@@ -105,16 +106,50 @@ pub fn run() {
                             tracing::warn!("Hooks setup failed: {}", e);
                         }
 
-                        // Start heartbeat monitor (check every 5s)
+                        // Initial process scan after 3s
+                        tokio::spawn(async move {
+                            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                            let detected = server::detect::detect_running_claude_processes().await;
+                            if !detected.is_empty() {
+                                let db = db_for_scan.lock().unwrap();
+                                if let Some(conn) = db.as_ref() {
+                                    let agents = server::agent::register_detected_agents(conn, &detected);
+                                    tracing::info!("Detected {} running Claude Code process(es)", agents.len());
+                                }
+                            }
+                        });
+
+                        // Start heartbeat monitor (check every 5s) + periodic process rescan (every 30s)
                         tokio::spawn(async move {
                             let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
+                            let mut scan_tick = 0u32;
                             loop {
                                 interval.tick().await;
-                                let db = db_for_hb.lock().unwrap();
-                                if let Some(conn) = db.as_ref() {
-                                    let count = server::agent::check_heartbeats(conn);
-                                    if count > 0 {
-                                        tracing::info!("Marked {} stale agents as ERROR", count);
+
+                                // Heartbeat check (lock scope)
+                                {
+                                    let db = db_for_hb.lock().unwrap();
+                                    if let Some(conn) = db.as_ref() {
+                                        let count = server::agent::check_heartbeats(conn);
+                                        if count > 0 {
+                                            tracing::info!("Marked {} stale agents as ERROR", count);
+                                        }
+                                    }
+                                }
+
+                                // Rescan processes every 30s (6 ticks)
+                                scan_tick += 1;
+                                if scan_tick >= 6 {
+                                    scan_tick = 0;
+                                    let detected = server::detect::detect_running_claude_processes().await;
+                                    if !detected.is_empty() {
+                                        let db = db_for_hb.lock().unwrap();
+                                        if let Some(conn) = db.as_ref() {
+                                            let new_agents = server::agent::register_detected_agents(conn, &detected);
+                                            if !new_agents.is_empty() {
+                                                tracing::info!("Rescan: found {} new Claude Code process(es)", new_agents.len());
+                                            }
+                                        }
                                     }
                                 }
                             }

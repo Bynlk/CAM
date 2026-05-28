@@ -1,6 +1,7 @@
 pub mod app;
 pub mod auth;
 pub mod agent;
+pub mod detect;
 pub mod hooks;
 pub mod hook_setup;
 pub mod routes;

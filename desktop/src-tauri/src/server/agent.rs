@@ -211,6 +211,56 @@ pub fn register_agent(
     get_agent(conn, id).ok_or_else(|| "Failed to retrieve agent".into())
 }
 
+/// Register detected Claude Code processes as agents.
+/// Agent ID = "detected-{pid}", name = cwd dir name or "Claude Code (PID {pid})".
+/// Skips agents that already exist (hook-registered agents take priority).
+/// Returns newly created agents.
+pub fn register_detected_agents(
+    conn: &Connection,
+    detected: &[super::detect::DetectedProcess],
+) -> Vec<AgentWithStats> {
+    let mut created = Vec::new();
+    for proc in detected {
+        let agent_id = format!("detected-{}", proc.pid);
+
+        // Check if agent already exists
+        if get_agent(conn, &agent_id).is_some() {
+            continue;
+        }
+
+        // Derive a human-readable name from cwd
+        let name = proc
+            .cwd
+            .as_deref()
+            .and_then(|cwd| {
+                std::path::Path::new(cwd)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+            })
+            .unwrap_or_else(|| format!("Claude Code (PID {})", proc.pid));
+
+        let project_path = proc.cwd.as_deref();
+
+        match register_agent(conn, &agent_id, &name, project_path) {
+            Ok(_) => {
+                // Mark as RUNNING since we detected an active process
+                let _ = update_status(conn, &agent_id, AgentStatusEnum::Running);
+                if let Some(updated) = get_agent(conn, &agent_id) {
+                    tracing::info!(
+                        "Detected Claude Code: {} (PID: {}, cwd: {:?})",
+                        name, proc.pid, proc.cwd
+                    );
+                    created.push(updated);
+                }
+            }
+            Err(e) => {
+                tracing::warn!("Failed to register detected process PID {}: {}", proc.pid, e);
+            }
+        }
+    }
+    created
+}
+
 pub fn get_agent(conn: &Connection, id: &str) -> Option<AgentWithStats> {
     let row = conn
         .query_row(
