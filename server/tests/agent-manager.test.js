@@ -149,4 +149,41 @@ describe('Agent Manager', () => {
     expect(count).toBe(1);
     expect(getAgent('test-1').status).toBe('ERROR');
   });
+
+  test('getAgent returns enriched fields with no messages', () => {
+    const agent = getAgent('test-1');
+    expect(agent.lastMessage).toBeNull();
+    expect(agent.messageCount).toBe(0);
+    expect(agent.currentTool).toBeNull();
+    expect(agent.runningSince).toBeNull();
+  });
+
+  test('getAgent returns enriched fields after messages', () => {
+    addMessage('test-1', 'tool_use', null, 'bash', 'echo hello', null);
+    addMessage('test-1', 'tool_result', 'hello', 'bash', null, 'hello');
+    const agent = getAgent('test-1');
+    expect(agent.messageCount).toBe(2);
+    expect(agent.currentTool).toBe('bash');
+    expect(agent.lastMessage).toBeDefined();
+    expect(agent.lastMessage.eventType).toBe('tool_result');
+  });
+
+  test('getAgent returns runningSince when RUNNING', () => {
+    updateStatus('test-1', 'RUNNING');
+    const agent = getAgent('test-1');
+    expect(agent.runningSince).not.toBeNull();
+  });
+
+  test('getAgents returns enriched fields for all agents', () => {
+    addMessage('test-1', 'tool_use', null, 'bash', 'ls', null);
+    registerAgent('test-2', 'Agent 2', '/p2');
+    addMessage('test-2', 'text_delta', 'hello');
+    const result = getAgents(null, 10, 0);
+    const a1 = result.agents.find(a => a.id === 'test-1');
+    const a2 = result.agents.find(a => a.id === 'test-2');
+    expect(a1.messageCount).toBe(1);
+    expect(a1.currentTool).toBe('bash');
+    expect(a2.messageCount).toBe(1);
+    expect(a2.currentTool).toBeNull();
+  });
 });

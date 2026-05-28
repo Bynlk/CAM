@@ -210,4 +210,18 @@ describe('SSE Integration', () => {
     });
     expect(res.status).toBe(401);
   });
+
+  test('connect-info endpoint is public', async () => {
+    const res = await new Promise((resolve, reject) => {
+      http.get(`http://localhost:${port}/api/connect-info`, (r) => {
+        let data = '';
+        r.on('data', c => data += c);
+        r.on('end', () => resolve({ status: r.statusCode, data: JSON.parse(data) }));
+      }).on('error', reject);
+    });
+    expect(res.status).toBe(200);
+    expect(res.data.url).toBeDefined();
+    expect(res.data.token).toBeDefined();
+    expect(res.data.version).toBe('1.0');
+  });
 });
