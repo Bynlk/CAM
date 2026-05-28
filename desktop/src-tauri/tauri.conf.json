@@ -9,6 +9,7 @@
     "beforeBuildCommand": "npm run build"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
         "title": "CAM - Claude Agent Monitor",
@@ -21,6 +22,11 @@
     ],
     "security": {
       "csp": null
+    },
+    "plugins": {
+      "notification": {
+        "enabled": true
+      }
     }
   },
   "bundle": {
