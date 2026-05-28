@@ -153,7 +153,7 @@ pub fn run() {
                                     if let Some(conn) = db.as_ref() {
                                         let count = server::agent::check_heartbeats(conn);
                                         if count > 0 {
-                                            tracing::info!("Marked {} stale agents as ERROR", count);
+                                            tracing::debug!("Marked {} stale agents as ERROR", count);
                                         }
                                     }
                                 }
@@ -191,7 +191,7 @@ pub fn run() {
                                 if let Some(conn) = db.as_ref() {
                                     let count = server::agent::cleanup_old_messages(conn);
                                     if count > 0 {
-                                        tracing::info!("Cleaned up {} old messages", count);
+                                        tracing::debug!("Cleaned up {} old messages", count);
                                     }
                                     // WAL checkpoint to prevent unbounded growth
                                     let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
