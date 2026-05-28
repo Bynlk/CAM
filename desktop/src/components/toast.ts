@@ -1,45 +1,67 @@
-type ToastType = 'success' | 'error' | 'warning';
+import { alertIcon, checkIcon } from '../icons';
 
-const toasts: HTMLElement[] = [];
-const MAX_TOASTS = 3;
+type ToastType = 'success' | 'error' | 'warning' | 'info';
 
-export function showToast(message: string, type: ToastType = 'success', duration = 3000) {
-  let container = document.getElementById('toast-container');
+interface ToastOptions {
+  type: ToastType;
+  message: string;
+  duration?: number;
+}
+
+let container: HTMLElement | null = null;
+
+function getContainer(): HTMLElement {
   if (!container) {
     container = document.createElement('div');
+    container.className = 'toast-container';
     container.id = 'toast-container';
-    container.style.cssText = `
-      position: fixed; top: 16px; right: 16px; z-index: 9999;
-      display: flex; flex-direction: column; gap: 8px;
-    `;
     document.body.appendChild(container);
+  }
+  return container;
+}
+
+export function showToast(options: ToastOptions): void {
+  const { type, message, duration = 3000 } = options;
+  const parent = getContainer();
+
+  while (parent.children.length >= 3) {
+    parent.removeChild(parent.firstChild!);
   }
 
   const toast = document.createElement('div');
-  toast.className = `toast toast-${type}`;
-  const colors = { success: '#22c55e', error: '#ef4444', warning: '#eab308' };
-  toast.style.cssText = `
-    padding: 12px 20px; border-radius: var(--radius-sm);
-    background: ${colors[type]}; color: white; font-size: 14px;
-    box-shadow: var(--shadow-md); animation: fadeIn 0.3s ease;
-    min-width: 200px; max-width: 400px;
+  toast.className = `toast ${type}`;
+
+  const iconMap: Record<ToastType, string> = {
+    success: checkIcon,
+    error: alertIcon,
+    warning: alertIcon,
+    info: alertIcon,
+  };
+
+  toast.innerHTML = `
+    <span class="toast-icon">${iconMap[type]}</span>
+    <span class="toast-message">${escapeHtml(message)}</span>
+    <button class="toast-close" aria-label="关闭">&times;</button>
   `;
-  toast.textContent = message;
-  container.appendChild(toast);
-  toasts.push(toast);
 
-  while (toasts.length > MAX_TOASTS) {
-    const old = toasts.shift();
-    old?.remove();
+  const closeBtn = toast.querySelector('.toast-close')!;
+  closeBtn.addEventListener('click', () => dismissToast(toast));
+
+  parent.appendChild(toast);
+
+  if (duration > 0) {
+    setTimeout(() => dismissToast(toast), duration);
   }
+}
 
-  setTimeout(() => {
-    toast.style.opacity = '0';
-    toast.style.transition = 'opacity 0.3s ease';
-    setTimeout(() => {
-      toast.remove();
-      const idx = toasts.indexOf(toast);
-      if (idx >= 0) toasts.splice(idx, 1);
-    }, 300);
-  }, duration);
+function dismissToast(toast: HTMLElement): void {
+  if (!toast.parentElement) return;
+  toast.classList.add('dismissing');
+  setTimeout(() => toast.remove(), 200);
+}
+
+function escapeHtml(str: string): string {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
 }

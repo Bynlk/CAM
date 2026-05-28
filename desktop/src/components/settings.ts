@@ -66,9 +66,9 @@ export function createSettings(): HTMLElement {
       notifyCheckbox.addEventListener('change', async () => {
         try {
           await api.saveSettings(undefined, undefined, notifyCheckbox.checked);
-          showToast(notifyCheckbox.checked ? '通知已开启' : '通知已关闭', 'success');
+          showToast({ type: 'success', message: notifyCheckbox.checked ? '通知已开启' : '通知已关闭' });
         } catch (e) {
-          showToast(`保存失败: ${e}`, 'error');
+          showToast({ type: 'error', message: `保存失败: ${e}` });
         }
       });
     }

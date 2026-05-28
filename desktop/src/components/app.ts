@@ -43,10 +43,10 @@ export async function initApp() {
   // Connect to embedded server (always on localhost)
   try {
     const { port } = await initServerConnection();
-    showToast(`内嵌服务器已启动 (端口 ${port})`, 'success');
+    showToast({ type: 'success', message: `内嵌服务器已启动 (端口 ${port})` });
   } catch (e) {
     console.warn('Server connection failed:', e);
-    showToast('服务器连接失败', 'error');
+    showToast({ type: 'error', message: '服务器连接失败' });
   }
 
   // Subscribe to SSE events

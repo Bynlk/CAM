@@ -10,6 +10,9 @@ import './styles/agent-card.css';
 import './styles/dashboard.css';
 import './styles/monitor.css';
 import './styles/message.css';
+import './styles/toast.css';
+import './styles/loading-skeleton.css';
+import './styles/empty-state.css';
 import { initApp } from './components/app';
 import { router } from './router';
 

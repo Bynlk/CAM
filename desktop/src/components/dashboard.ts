@@ -53,6 +53,7 @@ export function createDashboard(): HTMLElement {
     grid.innerHTML = '';
     if (filtered.length === 0) {
       grid.appendChild(createEmptyState(
+        '📭',
         '暂无 Agent',
         currentFilter === 'all' ? '等待 Agent 连接...' : '没有匹配的 Agent'
       ));
