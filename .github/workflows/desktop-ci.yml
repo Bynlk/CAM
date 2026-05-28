@@ -10,9 +10,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/src-tauri/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+
+      - uses: actions/cache@v4
+        with:
+          path: desktop/node_modules
+          key: ${{ runner.os }}-npm-${{ hashFiles('desktop/package-lock.json') }}
+
       - uses: actions/setup-node@v4
-        with: { node-version: 18 }
+        with: { node-version: 20 }
       - run: cd desktop && npm install
+      - name: Lint
+        run: cd desktop && npm run lint
       - run: cd desktop/src-tauri && cargo test
       - run: cd desktop/src-tauri && cargo clippy -- -D warnings
       - run: cd desktop && npm run tauri build
