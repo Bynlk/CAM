@@ -12,6 +12,14 @@ pub enum AgentStatus {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct LastMessage {
+    pub content: Option<String>,
+    pub tool_name: Option<String>,
+    pub event_type: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Agent {
     pub id: String,
     pub name: String,
@@ -20,6 +28,14 @@ pub struct Agent {
     pub last_heartbeat: i64,
     pub created_at: i64,
     pub updated_at: i64,
+    #[serde(default)]
+    pub last_message: Option<LastMessage>,
+    #[serde(default)]
+    pub message_count: Option<i32>,
+    #[serde(default)]
+    pub current_tool: Option<String>,
+    #[serde(default)]
+    pub running_since: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -84,10 +100,16 @@ mod tests {
             last_heartbeat: 1000,
             created_at: 1000,
             updated_at: 1000,
+            last_message: None,
+            message_count: Some(5),
+            current_tool: Some("bash".into()),
+            running_since: Some(1000),
         };
         let json = serde_json::to_string(&agent).unwrap();
         assert!(json.contains("projectPath"));
         assert!(json.contains("lastHeartbeat"));
+        assert!(json.contains("messageCount"));
+        assert!(json.contains("currentTool"));
     }
 
     #[test]

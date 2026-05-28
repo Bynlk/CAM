@@ -1,5 +1,11 @@
 export type AgentStatus = 'IDLE' | 'RUNNING' | 'RETRYING' | 'COMPLETED' | 'ERROR';
 
+export interface LastMessage {
+  content: string | null;
+  toolName: string | null;
+  eventType: string;
+}
+
 export interface Agent {
   id: string;
   name: string;
@@ -8,6 +14,10 @@ export interface Agent {
   lastHeartbeat: number;
   createdAt: number;
   updatedAt: number;
+  lastMessage: LastMessage | null;
+  messageCount: number;
+  currentTool: string | null;
+  runningSince: number | null;
 }
 
 export interface Message {
