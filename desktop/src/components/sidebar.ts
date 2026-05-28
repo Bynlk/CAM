@@ -1,58 +1,57 @@
-import { api } from '../api';
-import { createStatusDot } from './status-dot';
+import { chevronIcon } from '../icons';
+import type { Agent } from '../types';
 
-export function createSidebar(currentAgentId: string, onSwitch: (id: string) => void): HTMLElement {
+export function createSidebar(agents: Agent[], activeId: string | null, onSwitch: (id: string) => void): HTMLElement {
   const sidebar = document.createElement('aside');
-  sidebar.className = 'monitor-sidebar';
+  sidebar.className = 'sidebar';
 
-  const toggleBtn = document.createElement('button');
-  toggleBtn.textContent = '◀';
-  toggleBtn.style.cssText = `
-    width:100%;padding:8px;font-size:12px;color:var(--text-tertiary);
-    border-bottom:1px solid var(--border-color);
+  sidebar.innerHTML = `
+    <div class="sidebar-header">
+      <span class="sidebar-title">Agents</span>
+      <button class="sidebar-toggle" aria-label="折叠侧边栏">
+        ${chevronIcon}
+      </button>
+    </div>
+    <div class="sidebar-list" id="sidebar-list"></div>
   `;
-  let collapsed = false;
-  toggleBtn.addEventListener('click', () => {
-    collapsed = !collapsed;
-    sidebar.classList.toggle('collapsed', collapsed);
-    toggleBtn.textContent = collapsed ? '▶' : '◀';
+
+  const toggle = sidebar.querySelector('.sidebar-toggle')!;
+  toggle.addEventListener('click', () => {
+    sidebar.classList.toggle('collapsed');
   });
-  sidebar.appendChild(toggleBtn);
 
-  const list = document.createElement('div');
-  list.className = 'sidebar-list';
-  sidebar.appendChild(list);
+  const list = sidebar.querySelector('#sidebar-list')!;
 
-  loadAgentList(list, currentAgentId, onSwitch);
+  if (agents.length === 0) {
+    list.innerHTML = `<div class="sidebar-empty">暂无 Agent</div>`;
+    return sidebar;
+  }
+
+  for (const agent of agents) {
+    const item = document.createElement('div');
+    item.className = `sidebar-item${agent.id === activeId ? ' active' : ''}`;
+    item.dataset.agentId = agent.id;
+    item.setAttribute('role', 'button');
+    item.setAttribute('tabindex', '0');
+    item.innerHTML = `
+      <span class="status-dot" data-status="${agent.status}"></span>
+      <span class="sidebar-item-name">${escapeHtml(agent.name)}</span>
+    `;
+    item.addEventListener('click', () => onSwitch(agent.id));
+    item.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onSwitch(agent.id);
+      }
+    });
+    list.appendChild(item);
+  }
 
   return sidebar;
 }
 
-async function loadAgentList(list: HTMLElement, currentId: string, onSwitch: (id: string) => void) {
-  try {
-    const agents = await api.getAgents();
-    for (const agent of agents) {
-      const item = document.createElement('div');
-      item.className = 'sidebar-item' + (agent.id === currentId ? ' active' : '');
-      item.style.cssText = `
-        display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;
-        transition:background var(--transition-fast);
-        ${agent.id === currentId ? 'background:var(--bg-hover);' : ''}
-      `;
-      item.appendChild(createStatusDot(agent.status));
-      const name = document.createElement('span');
-      name.className = 'sidebar-item-name';
-      name.style.cssText = 'font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
-      name.textContent = agent.name;
-      item.appendChild(name);
-      item.addEventListener('mouseenter', () => { item.style.background = 'var(--bg-hover)'; });
-      item.addEventListener('mouseleave', () => {
-        if (agent.id !== currentId) item.style.background = '';
-      });
-      item.addEventListener('click', () => onSwitch(agent.id));
-      list.appendChild(item);
-    }
-  } catch (e) {
-    list.innerHTML = '<div style="padding:12px;font-size:12px;color:var(--text-tertiary);">加载失败</div>';
-  }
+function escapeHtml(str: string): string {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
 }

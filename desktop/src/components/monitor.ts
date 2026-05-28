@@ -8,10 +8,13 @@ export function createMonitor(agentId: string): HTMLElement {
   const container = document.createElement('div');
   container.className = 'monitor';
 
-  const sidebar = createSidebar(agentId, (newId) => {
-    router.navigate('monitor', { agentId: newId });
+  // Load sidebar with agents
+  api.getAgents().then(agents => {
+    const sidebar = createSidebar(agents, agentId, (newId) => {
+      window.location.hash = `#monitor/${newId}`;
+    });
+    container.insertBefore(sidebar, container.firstChild);
   });
-  container.appendChild(sidebar);
 
   const main = document.createElement('div');
   main.className = 'monitor-main';

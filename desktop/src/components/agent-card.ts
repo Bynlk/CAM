@@ -1,116 +1,141 @@
+import { messageIcon, clockIcon, toolIcon } from '../icons';
 import type { Agent } from '../types';
-import { createStatusDot, updateStatusDot } from './status-dot';
-import { formatRelativeTime, formatDuration, escapeHtml } from '../utils';
 
-export function createAgentCard(agent: Agent, onClick: (id: string) => void): HTMLElement {
+export function createAgentCard(agent: Agent): HTMLElement {
   const card = document.createElement('div');
-  card.className = 'agent-card';
+  card.className = `agent-card status-${agent.status.toLowerCase()}`;
   card.dataset.agentId = agent.id;
-  card.style.cssText = `
-    background: var(--bg-card);
-    border-radius: var(--radius-md);
-    padding: var(--spacing-md);
-    box-shadow: var(--shadow-sm);
-    cursor: pointer;
-    transition: all var(--transition-normal);
-    animation: fadeIn 0.3s ease;
-    ${agent.status === 'RUNNING' ? 'border-left: 3px solid var(--status-running);' : ''}
-  `;
-
-  const runningTime = agent.runningSince ? formatDuration(Date.now() - agent.runningSince) : '';
-
-  const toolInfo = agent.currentTool
-    ? `<div class="agent-tool" style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--accent);margin-top:4px;">
-        <span class="tool-icon">🔧</span>
-        <span class="tool-name">${escapeHtml(agent.currentTool)}</span>
-        ${agent.lastMessage?.content ? `<span class="tool-preview" style="color:var(--text-tertiary);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">· ${escapeHtml(agent.lastMessage.content)}</span>` : ''}
-       </div>`
-    : '';
-
-  const stats = [
-    agent.messageCount ? `${agent.messageCount} messages` : '',
-    formatRelativeTime(agent.lastHeartbeat),
-    runningTime ? `running ${runningTime}` : '',
-  ].filter(Boolean).join(' · ');
+  card.setAttribute('role', 'button');
+  card.setAttribute('tabindex', '0');
+  card.setAttribute('aria-label', `Agent: ${agent.name}, Status: ${agent.status}`);
 
   card.innerHTML = `
-    <div class="agent-card-header" style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-      <div class="agent-status-dot"></div>
-      <div class="agent-info" style="flex:1;min-width:0;">
-        <div style="display:flex;align-items:center;justify-content:space-between;">
-          <span class="agent-name" style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(agent.name)}</span>
-          <span class="agent-status-label" style="font-size:11px;padding:2px 8px;border-radius:10px;font-weight:500;">${agent.status}</span>
-        </div>
-        <div class="agent-path" style="font-size:12px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${escapeHtml(agent.projectPath || '未知路径')}</div>
-      </div>
+    <div class="agent-card-header">
+      <span class="status-dot" data-status="${agent.status}"></span>
+      <span class="agent-card-name">${escapeHtml(agent.name)}</span>
+      <span class="agent-card-status ${agent.status.toLowerCase()}">${statusLabel(agent.status)}</span>
     </div>
-    ${toolInfo}
-    <div class="agent-card-footer" style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding-top:6px;border-top:1px solid var(--border-color);">
-      <span class="agent-stats" style="font-size:11px;color:var(--text-tertiary);">${stats}</span>
+    ${agent.projectPath ? `<div class="agent-card-path">${escapeHtml(agent.projectPath)}</div>` : ''}
+    ${agent.currentTool ? `
+      <div class="agent-card-tool">
+        ${toolIcon}
+        <span class="agent-card-tool-name">${escapeHtml(agent.currentTool)}</span>
+      </div>
+    ` : ''}
+    <div class="agent-card-footer">
+      <span class="agent-card-stat">
+        ${messageIcon}
+        <span>${agent.messageCount} 条消息</span>
+      </span>
+      <span class="agent-card-stat">
+        ${clockIcon}
+        <span>${formatRelativeTime(agent.lastHeartbeat)}</span>
+      </span>
+      ${agent.runningSince ? `
+        <span class="agent-card-duration">${formatDuration(Date.now() - new Date(agent.runningSince).getTime())}</span>
+      ` : ''}
     </div>
   `;
 
-  const dotContainer = card.querySelector('.agent-status-dot')!;
-  dotContainer.appendChild(createStatusDot(agent.status));
-
-  // Status label color
-  const statusLabel = card.querySelector('.agent-status-label') as HTMLElement;
-  if (statusLabel) {
-    statusLabel.style.background = `var(--status-${agent.status.toLowerCase()})20`;
-    statusLabel.style.color = `var(--status-${agent.status.toLowerCase()})`;
-  }
-
-  card.addEventListener('mouseenter', () => {
-    card.style.boxShadow = 'var(--shadow-md)';
-    card.style.transform = 'translateY(-2px)';
-  });
-  card.addEventListener('mouseleave', () => {
-    card.style.boxShadow = 'var(--shadow-sm)';
-    card.style.transform = 'translateY(0)';
+  card.addEventListener('click', () => {
+    window.location.hash = `#monitor/${agent.id}`;
   });
 
-  card.addEventListener('click', () => onClick(agent.id));
+  card.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      window.location.hash = `#monitor/${agent.id}`;
+    }
+  });
 
   return card;
 }
 
-export function updateAgentCard(card: HTMLElement, agent: Agent) {
-  // Update status dot
-  const dot = card.querySelector('.status-dot') as HTMLElement;
-  if (dot) updateStatusDot(dot, agent.status);
+export function updateAgentCard(card: HTMLElement, agent: Agent): void {
+  card.className = `agent-card status-${agent.status.toLowerCase()}`;
+  card.dataset.agentId = agent.id;
 
-  // Update status label
-  const label = card.querySelector('.agent-status-label') as HTMLElement;
-  if (label) {
-    label.textContent = agent.status;
-    label.style.background = `var(--status-${agent.status.toLowerCase()})20`;
-    label.style.color = `var(--status-${agent.status.toLowerCase()})`;
+  const statusEl = card.querySelector('.agent-card-status');
+  if (statusEl) {
+    statusEl.className = `agent-card-status ${agent.status.toLowerCase()}`;
+    statusEl.textContent = statusLabel(agent.status);
   }
 
-  // Update current tool
-  const toolEl = card.querySelector('.agent-tool') as HTMLElement;
+  const dotEl = card.querySelector('.status-dot') as HTMLElement;
+  if (dotEl) dotEl.dataset.status = agent.status;
+
+  const toolEl = card.querySelector('.agent-card-tool');
   if (agent.currentTool) {
     if (toolEl) {
-      const toolName = toolEl.querySelector('.tool-name');
-      if (toolName) toolName.textContent = agent.currentTool;
-      const preview = toolEl.querySelector('.tool-preview');
-      if (preview && agent.lastMessage?.content) {
-        preview.textContent = `· ${agent.lastMessage.content.slice(0, 40)}`;
+      toolEl.querySelector('.agent-card-tool-name')!.textContent = agent.currentTool;
+    } else {
+      const footer = card.querySelector('.agent-card-footer');
+      if (footer) {
+        const tool = document.createElement('div');
+        tool.className = 'agent-card-tool';
+        tool.innerHTML = `${toolIcon}<span class="agent-card-tool-name">${escapeHtml(agent.currentTool)}</span>`;
+        footer.before(tool);
       }
     }
+  } else if (toolEl) {
+    toolEl.remove();
   }
 
-  // Update stats line
-  const statsEl = card.querySelector('.agent-stats');
-  if (statsEl) {
-    const runningTime = agent.runningSince ? formatDuration(Date.now() - agent.runningSince) : '';
-    statsEl.textContent = [
-      agent.messageCount ? `${agent.messageCount} messages` : '',
-      formatRelativeTime(agent.lastHeartbeat),
-      runningTime ? `running ${runningTime}` : '',
-    ].filter(Boolean).join(' · ');
-  }
+  const msgCount = card.querySelector('.agent-card-stat:first-child span:last-child');
+  if (msgCount) msgCount.textContent = `${agent.messageCount} 条消息`;
 
-  // Update left border
-  card.style.borderLeft = agent.status === 'RUNNING' ? '3px solid var(--status-running)' : '';
+  const heartbeat = card.querySelector('.agent-card-stat:nth-child(2) span:last-child');
+  if (heartbeat) heartbeat.textContent = formatRelativeTime(agent.lastHeartbeat);
+
+  const duration = card.querySelector('.agent-card-duration');
+  if (agent.runningSince) {
+    const text = formatDuration(Date.now() - new Date(agent.runningSince).getTime());
+    if (duration) {
+      duration.textContent = text;
+    } else {
+      const footer = card.querySelector('.agent-card-footer');
+      if (footer) {
+        const span = document.createElement('span');
+        span.className = 'agent-card-duration';
+        span.textContent = text;
+        footer.appendChild(span);
+      }
+    }
+  } else if (duration) {
+    duration.remove();
+  }
+}
+
+function statusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    IDLE: '空闲',
+    RUNNING: '运行中',
+    RETRYING: '重试中',
+    COMPLETED: '已完成',
+    ERROR: '错误',
+  };
+  return labels[status] || status;
+}
+
+function escapeHtml(str: string): string {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function formatRelativeTime(ts: string | number): string {
+  const now = Date.now();
+  const then = typeof ts === 'number' ? ts : new Date(ts).getTime();
+  const diff = now - then;
+  if (diff < 60000) return '刚刚';
+  if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`;
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)} 小时前`;
+  return `${Math.floor(diff / 86400000)} 天前`;
+}
+
+function formatDuration(ms: number): string {
+  if (ms < 1000) return `${ms}ms`;
+  if (ms < 60000) return `${Math.floor(ms / 1000)}s`;
+  if (ms < 3600000) return `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`;
+  return `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`;
 }
