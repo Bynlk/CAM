@@ -1,6 +1,7 @@
 import { api } from '../api';
 import { showToast } from './toast';
 import { router } from '../router';
+import QRCode from 'qrcode';
 
 function getLocalIp(): string {
   // In Tauri, we'll use the hostname or a fallback
@@ -43,18 +44,24 @@ export function createSettings(): HTMLElement {
         <p style="font-size:12px;color:var(--text-tertiary);margin-top:4px;">Agent 完成或出错时弹出 Windows 通知</p>
       </div>
       <div id="phone-config" style="margin-top:var(--spacing-lg);padding:var(--spacing-md);background:var(--bg-secondary);border-radius:var(--radius-md);border:1px solid var(--border-color);display:none;">
-        <div style="font-size:13px;font-weight:600;margin-bottom:var(--spacing-sm);">手机连接信息</div>
-        <div style="font-size:13px;color:var(--text-secondary);margin-bottom:4px;">在 Android App 设置页输入：</div>
-        <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span style="font-size:12px;color:var(--text-tertiary);width:60px;">地址：</span>
-            <code id="phone-url" style="flex:1;padding:4px 8px;background:var(--bg-card);border-radius:4px;font-size:13px;user-select:all;"></code>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span style="font-size:12px;color:var(--text-tertiary);width:60px;">Token：</span>
-            <code id="phone-token" style="flex:1;padding:4px 8px;background:var(--bg-card);border-radius:4px;font-size:13px;user-select:all;"></code>
-          </div>
+        <div style="font-size:13px;font-weight:600;margin-bottom:var(--spacing-sm);">手机连接</div>
+        <div style="text-align:center;margin-bottom:12px;">
+          <div class="qr-container" style="display:inline-block;padding:8px;background:white;border-radius:8px;"></div>
+          <p style="font-size:12px;color:var(--text-tertiary);margin-top:8px;">用 Android App 扫描二维码自动连接</p>
         </div>
+        <details style="font-size:12px;">
+          <summary style="cursor:pointer;color:var(--text-secondary);">手动连接信息</summary>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:12px;color:var(--text-tertiary);width:60px;">地址：</span>
+              <code id="phone-url" style="flex:1;padding:4px 8px;background:var(--bg-card);border-radius:4px;font-size:13px;user-select:all;"></code>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:12px;color:var(--text-tertiary);width:60px;">Token：</span>
+              <code id="phone-token" style="flex:1;padding:4px 8px;background:var(--bg-card);border-radius:4px;font-size:13px;user-select:all;"></code>
+            </div>
+          </div>
+        </details>
       </div>
     </div>
   `;
@@ -90,16 +97,36 @@ export function createSettings(): HTMLElement {
     }
   }).catch(() => {});
 
-  api.getConnectionStatus().then(s => {
+  api.getConnectionStatus().then(async (s) => {
     statusDiv.textContent = s.connected ? `已连接: ${s.serverUrl}` : '未连接';
     if (s.connected && phoneConfig) {
       phoneConfig.style.display = 'block';
-      // Show LAN IP for phone connection
-      const url = s.serverUrl || 'http://localhost:3900';
-      phoneUrl.textContent = url.replace('localhost', getLocalIp()).replace('127.0.0.1', getLocalIp());
-      api.loadSettings().then(settings => {
-        phoneToken.textContent = settings.token || '(auto)';
-      });
+      // Generate QR code from connect-info
+      const serverUrl = s.serverUrl || 'http://localhost:3000';
+      try {
+        const resp = await fetch(`${serverUrl}/api/connect-info`);
+        const info = await resp.json();
+        const qrContainer = phoneConfig.querySelector('.qr-container') as HTMLElement;
+        if (qrContainer) {
+          qrContainer.innerHTML = '';
+          const canvas = document.createElement('canvas');
+          await QRCode.toCanvas(canvas, JSON.stringify(info), {
+            width: 200,
+            margin: 2,
+            color: { dark: '#000000', light: '#ffffff' },
+          });
+          qrContainer.appendChild(canvas);
+        }
+        phoneUrl.textContent = info.url;
+        phoneToken.textContent = info.token;
+      } catch (_) {
+        // Fallback: show manual info
+        const url = serverUrl;
+        phoneUrl.textContent = url.replace('localhost', getLocalIp()).replace('127.0.0.1', getLocalIp());
+        api.loadSettings().then(settings => {
+          phoneToken.textContent = settings.token || '(auto)';
+        });
+      }
     }
   }).catch(() => {});
 
