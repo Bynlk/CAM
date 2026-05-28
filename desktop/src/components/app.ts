@@ -19,7 +19,6 @@ export async function initApp() {
 
   const main = document.createElement('main');
   main.className = 'app-main';
-  main.style.cssText = 'flex:1;overflow-y:auto;';
   app.appendChild(main);
 
   router.on('dashboard', async () => {

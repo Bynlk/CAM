@@ -13,6 +13,8 @@ import './styles/message.css';
 import './styles/toast.css';
 import './styles/loading-skeleton.css';
 import './styles/empty-state.css';
+import './styles/settings.css';
+import './styles/transitions.css';
 import { initApp } from './components/app';
 import { router } from './router';
 
