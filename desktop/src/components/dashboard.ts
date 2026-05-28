@@ -24,6 +24,29 @@ export function createDashboard(): HTMLElement {
   };
   document.addEventListener('agent-update', handler);
 
+  // Refresh running agents every 10 seconds for live runtime display
+  const refreshTimer = setInterval(async () => {
+    try {
+      const agents = await api.getAgents();
+      for (const agent of agents) {
+        const card = grid.querySelector(`[data-agent-id="${agent.id}"]`) as HTMLElement;
+        if (card) updateAgentCard(card, agent);
+      }
+    } catch (_) {
+      // ignore refresh errors
+    }
+  }, 10000);
+
+  // Cleanup when container is removed from DOM
+  const observer = new MutationObserver(() => {
+    if (!document.body.contains(container)) {
+      clearInterval(refreshTimer);
+      document.removeEventListener('agent-update', handler);
+      observer.disconnect();
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+
   return container;
 }
 
