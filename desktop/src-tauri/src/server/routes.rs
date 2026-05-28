@@ -1,0 +1,226 @@
+use axum::{
+    extract::{Path, Query, State},
+    http::StatusCode,
+    response::IntoResponse,
+    Json,
+};
+use serde::Deserialize;
+
+use super::ServerState;
+use super::utils;
+
+// ─── Health & Config ─────────────────────────────────────────────
+
+pub async fn health() -> impl IntoResponse {
+    Json(serde_json::json!({ "status": "ok", "timestamp": chrono::Utc::now().timestamp_millis() }))
+}
+
+pub async fn config(State(state): State<ServerState>) -> impl IntoResponse {
+    Json(serde_json::json!({
+        "port": state.port,
+        "token": state.token,
+        "bind": "127.0.0.1"
+    }))
+}
+
+pub async fn connect_info(State(state): State<ServerState>) -> impl IntoResponse {
+    let lan_ip = utils::get_lan_ip();
+    Json(serde_json::json!({
+        "url": format!("http://{}:{}", lan_ip, state.port),
+        "token": state.token,
+        "version": "2.0"
+    }))
+}
+
+// ─── Agents ──────────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct RegisterBody {
+    id: String,
+    name: String,
+    #[serde(rename = "projectPath")]
+    project_path: Option<String>,
+}
+
+pub async fn register_agent(
+    State(state): State<ServerState>,
+    Json(body): Json<RegisterBody>,
+) -> Result<impl IntoResponse, StatusCode> {
+    let db = state.db.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let conn = db.as_ref().ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    super::agent::register_agent(conn, &body.id, &body.name, body.project_path.as_deref())
+        .map(|agent| (StatusCode::CREATED, Json(agent)))
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+#[derive(Deserialize)]
+pub struct AgentQuery {
+    status: Option<String>,
+    limit: Option<i64>,
+    offset: Option<i64>,
+}
+
+pub async fn get_agents(
+    State(state): State<ServerState>,
+    Query(q): Query<AgentQuery>,
+) -> Result<impl IntoResponse, StatusCode> {
+    let db = state.db.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let conn = db.as_ref().ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    let limit = q.limit.unwrap_or(20);
+    let offset = q.offset.unwrap_or(0);
+    super::agent::get_agents(conn, q.status.as_deref(), limit, offset)
+        .map(|result| Json(result))
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+pub async fn get_agent(
+    State(state): State<ServerState>,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, StatusCode> {
+    let db = state.db.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let conn = db.as_ref().ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    match super::agent::get_agent(conn, &id) {
+        Some(agent) => Ok(Json(agent)),
+        None => Err(StatusCode::NOT_FOUND),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct MessageQuery {
+    before: Option<i64>,
+    limit: Option<i64>,
+}
+
+pub async fn get_messages(
+    State(state): State<ServerState>,
+    Path(id): Path<String>,
+    Query(q): Query<MessageQuery>,
+) -> Result<impl IntoResponse, StatusCode> {
+    let db = state.db.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let conn = db.as_ref().ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    let limit = q.limit.unwrap_or(50);
+    super::agent::get_messages(conn, &id, q.before, limit)
+        .map(|result| Json(result))
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+pub async fn heartbeat(
+    State(state): State<ServerState>,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, StatusCode> {
+    let db = state.db.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let conn = db.as_ref().ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    super::agent::heartbeat(conn, &id)
+        .map(|()| Json(serde_json::json!({ "ok": true })))
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+// ─── SSE Stream ──────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct StreamParams {
+    #[serde(rename = "agentId")]
+    agent_id: Option<String>,
+}
+
+pub async fn sse_stream(
+    State(state): State<ServerState>,
+    Query(params): Query<StreamParams>,
+) -> impl IntoResponse {
+    use axum::response::sse::{Event, Sse};
+
+    let mut rx = state.broadcaster.subscribe();
+    let filter_id = params.agent_id.clone();
+
+    let stream = async_stream::stream! {
+        // Initial connection comment
+        yield Ok::<_, std::convert::Infallible>(Event::default().comment("connected"));
+
+        loop {
+            match rx.recv().await {
+                Ok(event) => {
+                    // Filter by agentId if specified
+                    if let Some(ref fid) = filter_id {
+                        if event.agent_id.as_deref() != Some(fid.as_str()) {
+                            continue;
+                        }
+                    }
+                    let data = serde_json::to_string(&event.data).unwrap_or_default();
+                    yield Ok(Event::default().event(&event.event).data(data));
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    };
+
+    Sse::new(stream).keep_alive(axum::response::sse::KeepAlive::default())
+}
+
+// ─── Hooks ───────────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct HookBody {
+    #[serde(rename = "agentId")]
+    agent_id: String,
+    event: String,
+    data: Option<serde_json::Value>,
+}
+
+pub async fn handle_hook(
+    State(state): State<ServerState>,
+    Json(body): Json<HookBody>,
+) -> Result<impl IntoResponse, StatusCode> {
+    let data = body.data.unwrap_or(serde_json::Value::Null);
+    match super::hooks::parse_hook_event(&state, &body.agent_id, &body.event, &data) {
+        Ok(msg) => Ok((StatusCode::CREATED, Json(msg))),
+        Err(e) => {
+            if e.contains("not found") {
+                Err(StatusCode::NOT_FOUND)
+            } else {
+                Err(StatusCode::BAD_REQUEST)
+            }
+        }
+    }
+}
+
+pub async fn hooks_setup(
+    State(state): State<ServerState>,
+) -> Result<impl IntoResponse, StatusCode> {
+    match super::hook_setup::setup_hooks(state.port, &state.token) {
+        Ok(()) => Ok(Json(serde_json::json!({ "ok": true }))),
+        Err(e) => {
+            tracing::warn!("Hooks setup failed: {}", e);
+            Err(StatusCode::INTERNAL_SERVER_ERROR)
+        }
+    }
+}
+
+pub async fn hooks_cleanup() -> Result<impl IntoResponse, StatusCode> {
+    match super::hook_setup::cleanup_hooks() {
+        Ok(()) => Ok(Json(serde_json::json!({ "ok": true }))),
+        Err(e) => {
+            tracing::warn!("Hooks cleanup failed: {}", e);
+            Err(StatusCode::INTERNAL_SERVER_ERROR)
+        }
+    }
+}
+
+// ─── Devices ─────────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct DeviceBody {
+    token: String,
+    #[allow(dead_code)]
+    platform: Option<String>,
+}
+
+pub async fn register_device(
+    Json(body): Json<DeviceBody>,
+) -> Result<impl IntoResponse, StatusCode> {
+    if body.token.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    // FCM not needed for desktop — just acknowledge
+    Ok(Json(serde_json::json!({ "registered": true })))
+}
