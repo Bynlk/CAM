@@ -1,65 +1,103 @@
 import { api } from '../api';
-import { router } from '../router';
 import { createSidebar } from './sidebar';
 import { createMessageList, appendMessageTo } from './message-list';
+import { backIcon, messageIcon, clockIcon } from '../icons';
 import type { Message } from '../types';
 
 export function createMonitor(agentId: string): HTMLElement {
   const container = document.createElement('div');
   container.className = 'monitor';
 
-  // Load sidebar with agents
-  api.getAgents().then(agents => {
-    const sidebar = createSidebar(agents, agentId, (newId) => {
-      window.location.hash = `#monitor/${newId}`;
-    });
-    container.insertBefore(sidebar, container.firstChild);
-  });
-
   const main = document.createElement('div');
   main.className = 'monitor-main';
 
   const bar = document.createElement('div');
   bar.className = 'monitor-bar';
-  bar.style.cssText = `
-    display:flex;align-items:center;gap:8px;padding:8px 16px;
-    border-bottom:1px solid var(--border-color);flex-shrink:0;
-  `;
   bar.innerHTML = `
-    <button class="btn-back" style="font-size:13px;color:var(--accent);padding:4px 8px;border-radius:var(--radius-sm);">← 返回</button>
-    <span class="monitor-agent-name" style="font-size:14px;font-weight:600;"></span>
-    <div class="monitor-stats" style="margin-left:auto;display:flex;gap:8px;font-size:12px;color:var(--text-tertiary);"></div>
+    <button class="monitor-bar-back" title="返回" aria-label="返回仪表板">
+      ${backIcon}
+    </button>
+    <span class="monitor-bar-name" id="monitor-agent-name">加载中...</span>
+    <div class="monitor-bar-stats">
+      <span class="monitor-bar-stat">
+        ${messageIcon}
+        <span id="monitor-msg-count">0</span>
+      </span>
+      <span class="monitor-bar-stat">
+        ${clockIcon}
+        <span id="monitor-running-time">-</span>
+      </span>
+    </div>
   `;
-  bar.querySelector('.btn-back')!.addEventListener('click', () => router.navigate('dashboard'));
+
+  const backBtn = bar.querySelector('.monitor-bar-back')!;
+  backBtn.addEventListener('click', () => {
+    window.location.hash = '#dashboard';
+  });
+
+  const messageArea = createMessageList(agentId);
+
   main.appendChild(bar);
+  main.appendChild(messageArea);
 
-  // Update stats on new messages
-  const statsEl = bar.querySelector('.monitor-stats') as HTMLElement;
-  const stats = { total: 0, text: 0, tool: 0, thinking: 0, error: 0 };
-  const updateStats = (msg: Message) => {
-    stats.total++;
-    if (msg.eventType === 'text_delta' || msg.eventType === 'complete') stats.text++;
-    else if (msg.eventType === 'tool_use' || msg.eventType === 'tool_result') stats.tool++;
-    else if (msg.eventType.startsWith('thinking')) stats.thinking++;
-    else if (msg.eventType === 'error') stats.error++;
-    statsEl.textContent = `${stats.total} messages  \u{1F4DD}${stats.text} \u{1F527}${stats.tool} \u{1F4AD}${stats.thinking} ❌${stats.error}`;
-  };
-
-  const messageList = createMessageList(agentId);
-  main.appendChild(messageList);
+  api.getAgents().then(agents => {
+    const sidebar = createSidebar(agents, agentId, (id) => {
+      window.location.hash = `#monitor/${id}`;
+    });
+    container.insertBefore(sidebar, main);
+  });
 
   container.appendChild(main);
 
-  loadHistory(messageList, agentId, updateStats);
+  let messageCount = 0;
+  const msgCountEl = bar.querySelector('#monitor-msg-count')!;
+  const nameEl = bar.querySelector('#monitor-agent-name')!;
+  const runningEl = bar.querySelector('#monitor-running-time')!;
 
-  const handler = (e: Event) => {
-    const msg = (e as CustomEvent).detail as Message;
-    if (msg.agentId === agentId) {
-      appendMessageTo(messageList, msg);
-      updateStats(msg);
+  loadHistory(messageArea, agentId, () => {
+    messageCount++;
+    msgCountEl.textContent = String(messageCount);
+  });
+
+  api.getAgents().then((agents) => {
+    const agent = agents.find(a => a.id === agentId);
+    if (agent) {
+      nameEl.textContent = agent.name;
+      if (agent.runningSince) {
+        const updateDuration = () => {
+          const ms = Date.now() - new Date(agent.runningSince!).getTime();
+          runningEl.textContent = formatDuration(ms);
+        };
+        updateDuration();
+        const durationTimer = setInterval(updateDuration, 1000);
+        const observer = new MutationObserver(() => {
+          if (!document.body.contains(container)) {
+            clearInterval(durationTimer);
+            observer.disconnect();
+          }
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+      }
     }
+  });
+
+  const handleNewMessage = (e: Event) => {
+    const msg = (e as CustomEvent).detail as Message;
+    if (msg.agentId !== agentId) return;
+    appendMessageTo(messageArea, msg);
+    messageCount++;
+    msgCountEl.textContent = String(messageCount);
   };
-  document.addEventListener('new-message', handler);
+
+  document.addEventListener('new-message', handleNewMessage);
+
+  const observer = new MutationObserver(() => {
+    if (!document.body.contains(container)) {
+      document.removeEventListener('new-message', handleNewMessage);
+      observer.disconnect();
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
 
   return container;
 }
@@ -74,4 +112,11 @@ async function loadHistory(messageList: HTMLElement, agentId: string, onMessage?
   } catch (e) {
     console.warn('Failed to load history:', e);
   }
+}
+
+function formatDuration(ms: number): string {
+  if (ms < 1000) return `${ms}ms`;
+  if (ms < 60000) return `${Math.floor(ms / 1000)}s`;
+  if (ms < 3600000) return `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`;
+  return `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`;
 }

@@ -1,155 +1,146 @@
-import type { Message } from '../types';
 import { createMessageBubble } from './message-bubble';
 import { createThinkingBlock, appendThinkingDelta, finishThinkingBlock } from './thinking-block';
 import { createToolCallCard, createToolResultCard } from './tool-card';
 import { createErrorBubble } from './error-bubble';
+import { arrowDownIcon } from '../icons';
 import { api } from '../api';
+import type { Message } from '../types';
+
+const MAX_DOM_MESSAGES = 2000;
 
 export function createMessageList(agentId: string): HTMLElement {
   const container = document.createElement('div');
   container.className = 'message-area';
-  container.dataset.agentId = agentId;
-
-  let autoScroll = true;
-  let currentThinkingBlock: HTMLElement | null = null;
-  let loadingMore = false;
-  let hasMore = true;
-  let oldestTimestamp: number | null = null;
-  const MAX_DOM_MESSAGES = 2000;
-  let messageCount = 0;
-  const pendingMessages: Message[] = [];
-  let rafScheduled = false;
-
-  container.addEventListener('scroll', () => {
-    const { scrollTop, scrollHeight, clientHeight } = container;
-    autoScroll = scrollHeight - scrollTop - clientHeight < 50;
-
-    if (scrollTop < 50 && !loadingMore && hasMore) {
-      loadMore();
-    }
-  });
-
-  async function loadMore() {
-    if (loadingMore || !hasMore) return;
-    loadingMore = true;
-    const prevHeight = container.scrollHeight;
-    try {
-      const messages = await api.getMessages(agentId, oldestTimestamp || undefined, 50);
-      if (messages.length === 0) {
-        hasMore = false;
-        return;
-      }
-      for (const msg of messages) {
-        const el = createMessageElement(msg);
-        if (el) container.insertBefore(el, container.firstChild);
-      }
-      oldestTimestamp = messages[0].timestamp;
-      container.scrollTop = container.scrollHeight - prevHeight;
-    } catch (e) {
-      console.warn('Failed to load more messages:', e);
-    } finally {
-      loadingMore = false;
-    }
-  }
+  container.id = `message-area-${agentId}`;
 
   const scrollBtn = document.createElement('button');
-  scrollBtn.className = 'scroll-bottom-btn';
-  scrollBtn.textContent = '↓ 新消息';
-  scrollBtn.style.cssText = `
-    display:none; position:fixed; bottom:20px; right:20px;
-    padding:8px 16px; border-radius:var(--radius-sm);
-    background:var(--accent); color:white; font-size:13px;
-    box-shadow:var(--shadow-md); z-index:100;
-  `;
+  scrollBtn.className = 'scroll-to-bottom hidden';
+  scrollBtn.innerHTML = `${arrowDownIcon} <span>新消息</span>`;
   scrollBtn.addEventListener('click', () => {
-    container.scrollTop = container.scrollHeight;
-    autoScroll = true;
-    scrollBtn.style.display = 'none';
+    container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+    scrollBtn.classList.add('hidden');
   });
   document.body.appendChild(scrollBtn);
 
-  function scrollToBottom() {
-    if (autoScroll) {
-      container.scrollTop = container.scrollHeight;
-    } else {
-      scrollBtn.style.display = 'block';
-    }
+  let autoScroll = true;
+  let pendingMessages: Message[] = [];
+  let rafScheduled = false;
+  let loadingMore = false;
+
+  function isNearBottom(): boolean {
+    return container.scrollHeight - container.scrollTop - container.clientHeight < 80;
   }
 
-  function flushPending() {
-    rafScheduled = false;
-    const fragment = document.createDocumentFragment();
+  container.addEventListener('scroll', () => {
+    autoScroll = isNearBottom();
+    if (autoScroll) {
+      scrollBtn.classList.add('hidden');
+    }
+  });
+
+  container.addEventListener('scroll', async () => {
+    if (container.scrollTop < 50 && !loadingMore) {
+      loadingMore = true;
+      const firstMsg = container.querySelector('[data-timestamp]') as HTMLElement;
+      const before = firstMsg?.dataset.timestamp;
+      if (before) {
+        const older = await api.getMessages(agentId, Number(before));
+        if (older.length > 0) {
+          const prevHeight = container.scrollHeight;
+          for (const msg of older.reverse()) {
+            const el = createMessageElement(msg);
+            container.insertBefore(el, container.firstChild);
+          }
+          container.scrollTop = container.scrollHeight - prevHeight;
+        }
+      }
+      loadingMore = false;
+    }
+  });
+
+  function flushPending(): void {
     for (const msg of pendingMessages) {
       const el = createMessageElement(msg);
-      if (el) fragment.appendChild(el);
+      container.appendChild(el);
     }
-    pendingMessages.length = 0;
-    container.appendChild(fragment);
-    messageCount = container.children.length;
-    if (messageCount > MAX_DOM_MESSAGES) {
-      const excess = messageCount - MAX_DOM_MESSAGES;
-      for (let i = 0; i < excess; i++) {
-        container.removeChild(container.firstChild!);
-      }
-    }
-    scrollToBottom();
-  }
+    pendingMessages = [];
+    rafScheduled = false;
 
-  function createMessageElement(msg: Message): HTMLElement | null {
-    switch (msg.eventType) {
-      case 'text_delta':
-      case 'complete':
-        return createMessageBubble(msg);
-      case 'tool_use':
-        return createToolCallCard(msg);
-      case 'tool_result':
-        return createToolResultCard(msg);
-      case 'error':
-        return createErrorBubble(msg);
-      default:
-        return createMessageBubble(msg);
+    while (container.children.length > MAX_DOM_MESSAGES) {
+      container.removeChild(container.firstChild!);
+    }
+
+    if (autoScroll) {
+      container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+    } else {
+      scrollBtn.classList.remove('hidden');
     }
   }
 
-  function appendMessage(msg: Message) {
-    switch (msg.eventType) {
-      case 'thinking_start':
-        currentThinkingBlock = createThinkingBlock();
-        container.appendChild(currentThinkingBlock);
-        scrollToBottom();
-        return;
-      case 'thinking_delta':
-        if (currentThinkingBlock) {
-          appendThinkingDelta(currentThinkingBlock, msg.content || '');
-          scrollToBottom();
-          return;
-        }
-        break;
-      case 'thinking_end':
-        if (currentThinkingBlock) {
-          finishThinkingBlock(currentThinkingBlock);
-          currentThinkingBlock = null;
-          scrollToBottom();
-          return;
-        }
-        break;
-      default:
-        currentThinkingBlock = null;
-    }
-
+  (container as any).__appendMessage = (msg: Message) => {
     pendingMessages.push(msg);
     if (!rafScheduled) {
       rafScheduled = true;
       requestAnimationFrame(flushPending);
     }
-  }
+  };
 
-  (container as any).__appendMessage = appendMessage;
+  const observer = new MutationObserver(() => {
+    if (!document.body.contains(container)) {
+      scrollBtn.remove();
+      observer.disconnect();
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
 
   return container;
 }
 
-export function appendMessageTo(container: HTMLElement, msg: Message) {
-  const fn = (container as any).__appendMessage;
-  if (fn) fn(msg);
+export function appendMessageTo(container: HTMLElement, message: Message): void {
+  if ((container as any).__appendMessage) {
+    (container as any).__appendMessage(message);
+  }
+}
+
+function createMessageElement(message: Message): HTMLElement {
+  const wrapper = document.createElement('div');
+  wrapper.dataset.timestamp = String(new Date(message.timestamp).getTime());
+
+  switch (message.eventType) {
+    case 'thinking_start':
+      const block = createThinkingBlock();
+      wrapper.appendChild(block);
+      (wrapper as any).__thinkingBlock = block;
+      break;
+    case 'thinking_delta':
+      const parent = document.querySelector('.message-area');
+      const lastThinking = parent?.querySelector('[data-timestamp]:last-child') as any;
+      if (lastThinking?.__thinkingBlock) {
+        appendThinkingDelta(lastThinking.__thinkingBlock, message.content || '');
+      }
+      return wrapper;
+    case 'thinking_end':
+      const endParent = document.querySelector('.message-area');
+      const endThinking = endParent?.querySelector('[data-timestamp]:last-child') as any;
+      if (endThinking?.__thinkingBlock) {
+        finishThinkingBlock(endThinking.__thinkingBlock);
+      }
+      return wrapper;
+    case 'tool_use':
+      wrapper.appendChild(createToolCallCard(message));
+      break;
+    case 'tool_result':
+      wrapper.appendChild(createToolResultCard(message));
+      break;
+    case 'error':
+      wrapper.appendChild(createErrorBubble(message));
+      break;
+    case 'text_delta':
+    case 'complete':
+    default:
+      wrapper.appendChild(createMessageBubble(message));
+      break;
+  }
+
+  return wrapper;
 }
