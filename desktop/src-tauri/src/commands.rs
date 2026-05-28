@@ -88,11 +88,13 @@ pub async fn get_connection_status(state: State<'_, AppState>) -> Result<Connect
 
 #[tauri::command(rename_all = "camelCase")]
 #[allow(dead_code)]
-pub async fn save_settings_cmd(server_url: String, token: String) -> Result<(), String> {
+pub async fn save_settings_cmd(server_url: String, token: String, notifications_enabled: Option<bool>) -> Result<(), String> {
+    let existing = settings::load_settings();
     let s = Settings {
         server_url,
         token,
         auto_discover: true,
+        notifications_enabled: notifications_enabled.unwrap_or(existing.notifications_enabled),
     };
     settings::save_settings(&s).map_err(|e| e.to_string())
 }

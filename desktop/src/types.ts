@@ -43,4 +43,5 @@ export interface Settings {
   serverUrl: string;
   token: string;
   autoDiscover: boolean;
+  notificationsEnabled: boolean;
 }

@@ -67,6 +67,12 @@ pub struct Settings {
     pub server_url: String,
     pub token: String,
     pub auto_discover: bool,
+    #[serde(default = "default_true")]
+    pub notifications_enabled: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for Settings {
@@ -75,6 +81,7 @@ impl Default for Settings {
             server_url: "http://localhost:3000".into(),
             token: String::new(),
             auto_discover: true,
+            notifications_enabled: true,
         }
     }
 }

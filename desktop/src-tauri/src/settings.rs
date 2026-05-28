@@ -53,6 +53,7 @@ mod tests {
             server_url: "http://test:3000".into(),
             token: "abc".into(),
             auto_discover: false,
+            notifications_enabled: true,
         };
         save_settings_to(&path, &settings).unwrap();
         let loaded = load_settings_from(&path);
