@@ -2,7 +2,7 @@ import { router } from '../router';
 import { initServerConnection } from '../api';
 import { subscribeToEvents } from '../events';
 import { createHeader } from './header';
-import { createConnectionBanner, updateConnectionBanner } from './connection-banner';
+import { createConnectionBanner, showConnectionBanner, hideConnectionBanner } from './connection-banner';
 import { showToast } from './toast';
 import { sendNotification } from '@tauri-apps/plugin-notification';
 import type { ConnectionStatus } from '../types';
@@ -55,7 +55,12 @@ export async function initApp() {
       document.dispatchEvent(new CustomEvent('agent-update', { detail: agent }));
     },
     onConnectionStatus: (status) => {
-      updateConnectionBanner(banner, status as ConnectionStatus);
+      const s = status as ConnectionStatus;
+      if (s.connected) {
+        hideConnectionBanner();
+      } else {
+        showConnectionBanner();
+      }
       document.dispatchEvent(new CustomEvent('connection-change', { detail: status }));
     },
     onMessage: (msg) => {

@@ -1,0 +1,142 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--header-height);
+  padding: 0 var(--space-lg);
+  background: var(--bg-primary);
+  border-bottom: 1px solid var(--border-default);
+  position: relative;
+  z-index: var(--z-header);
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  -webkit-app-region: no-drag;
+}
+
+.header-logo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.header-logo-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+}
+
+.header-title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.header-subtitle {
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+  margin-left: var(--space-xs);
+}
+
+.header-center {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.header-connection {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  transition: color var(--transition-normal);
+}
+
+.header-connection.connected {
+  color: var(--success);
+}
+
+.header-connection.disconnected {
+  color: var(--warning);
+}
+
+.header-stats {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.header-stat {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  padding: var(--space-2xs) var(--space-sm);
+  border-radius: var(--radius-full);
+  background: var(--bg-secondary);
+  transition: all var(--transition-normal);
+}
+
+.header-stat.running {
+  color: var(--status-running);
+  background: var(--status-running-bg);
+}
+
+.header-stat.completed {
+  color: var(--status-completed);
+  background: var(--status-completed-bg);
+}
+
+.header-stat.error {
+  color: var(--status-error);
+  background: var(--status-error-bg);
+}
+
+.header-stat-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  -webkit-app-region: no-drag;
+}
+
+.header-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.header-btn:hover {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+.header-btn.active {
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+
+.header-btn svg {
+  width: 18px;
+  height: 18px;
+}

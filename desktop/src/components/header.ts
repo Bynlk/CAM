@@ -1,105 +1,67 @@
-import { router } from '../router';
-import type { ConnectionStatus } from '../types';
+import { settingsIcon } from '../icons';
 
 export function createHeader(): HTMLElement {
   const header = document.createElement('header');
-  header.className = 'app-header';
-  header.style.cssText = `
-    display: flex; align-items: center; justify-content: space-between;
-    height: 56px; padding: 0 var(--spacing-md);
-    border-bottom: 1px solid var(--border-color);
-    background: var(--bg-primary); flex-shrink: 0;
-  `;
+  header.className = 'header';
   header.innerHTML = `
-    <div class="header-left" style="display:flex;align-items:center;gap:8px;">
-      <h1 class="header-title" style="font-size:18px;font-weight:700;">CAM</h1>
-      <span class="header-subtitle" style="font-size:13px;color:var(--text-secondary);">Claude Agent Monitor</span>
-    </div>
-    <div class="header-center" style="display:flex;align-items:center;gap:12px;">
-      <div class="connection-indicator" style="display:flex;align-items:center;gap:6px;">
-        <div class="connection-dot" style="width:8px;height:8px;border-radius:50%;background:var(--text-tertiary);transition:background 0.3s ease;"></div>
-        <span class="connection-text" style="font-size:13px;color:var(--text-secondary);">未连接</span>
-      </div>
-      <div class="header-stats" style="display:flex;align-items:center;gap:8px;font-size:12px;">
-        <span class="stat-running" style="display:none;">
-          <span style="color:var(--status-running);">●</span>
-          <span class="stat-running-count">0</span>
-        </span>
-        <span class="stat-completed" style="display:none;">
-          <span style="color:var(--status-completed);">●</span>
-          <span class="stat-completed-count">0</span>
-        </span>
-        <span class="stat-error" style="display:none;">
-          <span style="color:var(--status-error);">●</span>
-          <span class="stat-error-count">0</span>
-        </span>
+    <div class="header-left">
+      <div class="header-logo">
+        <svg class="header-logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/>
+        </svg>
+        <span class="header-title">CAM</span>
+        <span class="header-subtitle">Claude Agent Monitor</span>
       </div>
     </div>
-    <div class="header-right" style="display:flex;align-items:center;gap:8px;">
-      <button class="btn-icon settings-btn" title="设置" style="font-size:20px;padding:4px 8px;border-radius:var(--radius-sm);">⚙</button>
+    <div class="header-center">
+      <div class="header-connection" id="header-connection">
+        <span class="status-dot" id="connection-dot"></span>
+        <span id="connection-text">连接中...</span>
+      </div>
+      <div class="header-stats" id="header-stats"></div>
+    </div>
+    <div class="header-right">
+      <button class="header-btn" id="settings-btn" title="设置" aria-label="设置">
+        ${settingsIcon}
+      </button>
     </div>
   `;
 
-  header.querySelector('.settings-btn')!.addEventListener('click', () => {
-    router.navigate('settings');
+  const settingsBtn = header.querySelector('#settings-btn') as HTMLButtonElement;
+  settingsBtn.addEventListener('click', () => {
+    window.location.hash = '#settings';
   });
-
-  // Listen for connection status changes
-  document.addEventListener('connection-change', ((e: CustomEvent) => {
-    updateHeaderConnection(header, e.detail as ConnectionStatus);
-  }) as EventListener);
-
-  // Listen for agent updates to refresh stats
-  document.addEventListener('agent-update', (() => {
-    updateHeaderStats(header);
-  }) as EventListener);
 
   return header;
 }
 
-export function updateHeaderConnection(header: HTMLElement, status: ConnectionStatus) {
-  const dot = header.querySelector('.connection-dot') as HTMLElement;
-  const text = header.querySelector('.connection-text') as HTMLElement;
-  if (!dot || !text) return;
+export function updateHeaderConnection(status: 'connected' | 'disconnected' | 'reconnecting'): void {
+  const el = document.getElementById('header-connection');
+  if (!el) return;
 
-  if (status.connected) {
-    dot.style.background = 'var(--status-idle)';
-    text.textContent = '已连接';
-    text.style.color = 'var(--status-idle)';
-  } else if (status.reconnecting) {
-    dot.style.background = 'var(--status-running)';
-    dot.style.animation = 'pulse 1s ease-in-out infinite';
-    text.textContent = '重连中...';
-    text.style.color = 'var(--status-running)';
-  } else {
-    dot.style.background = 'var(--text-tertiary)';
-    dot.style.animation = 'none';
-    text.textContent = '未连接';
-    text.style.color = 'var(--text-secondary)';
+  el.className = `header-connection ${status}`;
+
+  const text = document.getElementById('connection-text');
+  if (text) {
+    text.textContent = status === 'connected' ? '已连接' :
+                       status === 'reconnecting' ? '重连中...' : '未连接';
   }
 }
 
-function updateHeaderStats(header: HTMLElement) {
-  const cards = document.querySelectorAll('.agent-card');
-  let running = 0, completed = 0, error = 0;
-  cards.forEach(card => {
-    const label = card.querySelector('.agent-status-label');
-    if (label) {
-      const status = label.textContent?.trim();
-      if (status === 'RUNNING') running++;
-      else if (status === 'COMPLETED') completed++;
-      else if (status === 'ERROR') error++;
-    }
-  });
+export function updateHeaderStats(stats: { running: number; completed: number; error: number }): void {
+  const container = document.getElementById('header-stats');
+  if (!container) return;
 
-  const updateStat = (cls: string, count: number) => {
-    const el = header.querySelector(cls) as HTMLElement;
-    if (el) {
-      el.style.display = count > 0 ? 'inline-flex' : 'none';
-      el.querySelector('span:last-child')!.textContent = String(count);
-    }
-  };
-  updateStat('.stat-running', running);
-  updateStat('.stat-completed', completed);
-  updateStat('.stat-error', error);
+  const items: string[] = [];
+  if (stats.running > 0) {
+    items.push(`<span class="header-stat running"><span class="header-stat-count">${stats.running}</span> 运行中</span>`);
+  }
+  if (stats.completed > 0) {
+    items.push(`<span class="header-stat completed"><span class="header-stat-count">${stats.completed}</span> 已完成</span>`);
+  }
+  if (stats.error > 0) {
+    items.push(`<span class="header-stat error"><span class="header-stat-count">${stats.error}</span> 错误</span>`);
+  }
+  container.innerHTML = items.join('');
 }
