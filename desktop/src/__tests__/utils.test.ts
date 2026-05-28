@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { escapeHtml, formatTime, formatRelativeTime, formatDuration, statusLabel } from '../utils';
+import { escapeHtml, formatDuration, statusLabel } from '../utils';
 
 describe('escapeHtml', () => {
   it('escapes HTML special characters', () => {
