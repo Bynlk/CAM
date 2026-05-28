@@ -1,16 +1,77 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { Agent, Message, ConnectionStatus, Settings } from './types';
 
+// Internal server base URL — always localhost
+let _baseUrl = 'http://localhost:3900';
+let _token = '';
+
+/** Initialize connection to embedded server */
+export async function initServerConnection(): Promise<{ port: number; token: string }> {
+  try {
+    const resp = await fetch('http://localhost:3900/api/config');
+    const config = await resp.json();
+    _baseUrl = `http://localhost:${config.port}`;
+    _token = config.token;
+    return { port: config.port, token: config.token };
+  } catch {
+    // Try reading port from file via Tauri command
+    const status = await invoke<ConnectionStatus>('get_connection_status');
+    if (status.serverUrl) {
+      _baseUrl = status.serverUrl;
+    }
+    return { port: 3900, token: '' };
+  }
+}
+
+function authHeaders(): Record<string, string> {
+  const h: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (_token) h['Authorization'] = `Bearer ${_token}`;
+  return h;
+}
+
+async function httpGet<T>(path: string): Promise<T> {
+  const resp = await fetch(`${_baseUrl}${path}`, { headers: authHeaders() });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  return resp.json();
+}
+
+async function httpPost<T>(path: string, body?: unknown): Promise<T> {
+  const resp = await fetch(`${_baseUrl}${path}`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  return resp.json();
+}
+
 export const api = {
-  getAgents: () => invoke<Agent[]>('get_agents'),
-  getMessages: (agentId: string, before?: number, limit = 50) =>
-    invoke<Message[]>('get_messages', { agentId, before, limit }),
-  connectServer: (serverUrl: string, token: string) =>
-    invoke<boolean>('connect_server', { serverUrl, token }),
-  disconnect: () => invoke<void>('disconnect'),
+  getAgents: () => httpGet<{ agents: Agent[]; total: number }>('/api/agents').then(r => r.agents),
+
+  getMessages: (agentId: string, before?: number, limit = 50) => {
+    let url = `/api/agents/${agentId}/messages?limit=${limit}`;
+    if (before) url += `&before=${before}`;
+    return httpGet<{ messages: Message[] }>(url).then(r => r.messages);
+  },
+
   getConnectionStatus: () => invoke<ConnectionStatus>('get_connection_status'),
-  saveSettings: (serverUrl: string, token: string, notificationsEnabled?: boolean) =>
-    invoke<void>('save_settings_cmd', { serverUrl, token, notificationsEnabled }),
+
+  saveSettings: (_serverUrl?: string, _token?: string, notificationsEnabled?: boolean) =>
+    invoke<void>('save_settings_cmd', { notificationsEnabled }),
+
   loadSettings: () => invoke<Settings>('load_settings_cmd'),
-  startDiscovery: () => invoke<void>('start_discovery'),
+
+  /** Get server info for phone connection (QR code) */
+  getConnectInfo: () => httpGet<{ url: string; token: string; version: string }>('/api/connect-info'),
+
+  /** Register agent (used by Claude Code hooks) */
+  registerAgent: (id: string, name: string, projectPath?: string) =>
+    httpPost('/api/agents/register', { id, name, projectPath }),
+};
+
+// Backward compatibility — these are no longer needed but kept to avoid breaking imports
+export const legacyApi = {
+  connectServer: (_serverUrl: string, _token: string) => Promise.resolve(true),
+  disconnect: () => Promise.resolve(),
+  startDiscovery: () => Promise.resolve(),
 };

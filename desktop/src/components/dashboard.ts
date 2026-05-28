@@ -112,7 +112,7 @@ function createFilterBar(): HTMLElement {
   return bar;
 }
 
-async function loadAgents(grid: HTMLElement, filterBar?: HTMLElement) {
+async function loadAgents(grid: HTMLElement, _filterBar?: HTMLElement) {
   try {
     const agents = await api.getAgents();
     grid.innerHTML = '';
