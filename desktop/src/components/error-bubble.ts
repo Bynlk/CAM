@@ -7,10 +7,11 @@ export function createErrorBubble(msg: Message): HTMLElement {
   bubble.style.cssText = `
     background: #fef2f2;
     border: 1px solid #fecaca;
+    border-left: 3px solid #ef4444;
     border-radius: 8px;
     padding: 12px;
     max-width: 80%;
-    animation: fadeIn 0.2s ease;
+    animation: shake 0.3s ease-in-out;
   `;
 
   bubble.innerHTML = `
