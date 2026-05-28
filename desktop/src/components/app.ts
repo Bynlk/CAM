@@ -4,6 +4,7 @@ import { subscribeToEvents } from '../events';
 import { createHeader } from './header';
 import { createConnectionBanner, updateConnectionBanner } from './connection-banner';
 import { showToast } from './toast';
+import { sendNotification } from '@tauri-apps/plugin-notification';
 import type { ConnectionStatus } from '../types';
 
 export async function initApp() {
@@ -39,16 +40,41 @@ export async function initApp() {
     main.appendChild(createSettings());
   });
 
+  async function doConnect(serverUrl: string, token: string) {
+    await api.saveSettings(serverUrl, token);
+    await api.connectServer(serverUrl, token);
+    document.dispatchEvent(new CustomEvent('connection-change', {
+      detail: { connected: true, serverUrl, reconnecting: false, agentCount: 0 }
+    }));
+  }
+
   try {
     const settings = await api.loadSettings();
     if (settings.serverUrl && settings.token) {
-      await api.connectServer(settings.serverUrl, settings.token);
+      await doConnect(settings.serverUrl, settings.token);
       showToast('已连接到服务器', 'success');
     } else {
+      // Try auto-connect: read token from server config endpoint
+      try {
+        const config = await fetch('http://localhost:3900/api/config').then(r => r.json());
+        if (config.token) {
+          await doConnect(`http://localhost:${config.port}`, config.token);
+          showToast('自动连接成功', 'success');
+          return;
+        }
+      } catch (_) {}
       showOnboarding(main);
     }
   } catch (e) {
     console.warn('Auto-connect failed:', e);
+    try {
+      const config = await fetch('http://localhost:3900/api/config').then(r => r.json());
+      if (config.token) {
+        await doConnect(`http://localhost:${config.port}`, config.token);
+        showToast('自动连接成功', 'success');
+        return;
+      }
+    } catch (_) {}
     showOnboarding(main);
   }
 
@@ -62,6 +88,12 @@ export async function initApp() {
     },
     onMessage: (msg) => {
       document.dispatchEvent(new CustomEvent('new-message', { detail: msg }));
+    },
+    onNotification: (payload: any) => {
+      sendNotification({
+        title: payload.title,
+        body: payload.body,
+      });
     },
   });
 

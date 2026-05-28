@@ -6,6 +6,7 @@ export function subscribeToEvents(callbacks: {
   onConnectionStatus?: (status: unknown) => void;
   onDiscoveryFound?: (url: string) => void;
   onConnectionError?: (error: string) => void;
+  onNotification?: (payload: unknown) => void;
 }) {
   const unlisteners: Promise<() => void>[] = [];
 
@@ -19,6 +20,8 @@ export function subscribeToEvents(callbacks: {
     unlisteners.push(listen('discovery-found', e => callbacks.onDiscoveryFound!(e.payload as string)));
   if (callbacks.onConnectionError)
     unlisteners.push(listen('connection-error', e => callbacks.onConnectionError!(e.payload as string)));
+  if (callbacks.onNotification)
+    unlisteners.push(listen('show-notification', e => callbacks.onNotification!(e.payload)));
 
   return async () => {
     const fns = await Promise.all(unlisteners);
