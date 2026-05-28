@@ -22,11 +22,6 @@
     ],
     "security": {
       "csp": null
-    },
-    "plugins": {
-      "notification": {
-        "enabled": true
-      }
     }
   },
   "bundle": {

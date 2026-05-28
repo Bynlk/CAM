@@ -1,9 +1,41 @@
+use std::fs;
+use std::path::PathBuf;
 use tauri::{State, Emitter};
 use crate::state::AppState;
 use crate::models::{Agent, Message, ConnectionStatus, Settings};
 use crate::db;
 use crate::api::CamClient;
 use crate::settings;
+
+fn read_cam_token() -> Option<String> {
+    let mut path: PathBuf = dirs::home_dir()?;
+    path.push(".cam");
+    path.push("token");
+    fs::read_to_string(path).ok().map(|s| s.trim().to_string())
+}
+
+async fn call_hooks_endpoint(endpoint: &str) -> Result<(), String> {
+    let token = read_cam_token().ok_or("CAM token not found")?;
+    let port = std::env::var("CAM_PORT").unwrap_or_else(|_| "3900".into());
+    let url = format!("http://localhost:{}/api/hooks/{}", port, endpoint);
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .post(&url)
+        .header("Authorization", format!("Bearer {}", token))
+        .header("Content-Type", "application/json")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        tracing::info!("Hooks {} succeeded", endpoint);
+    } else {
+        tracing::warn!("Hooks {} returned status: {}", endpoint, resp.status());
+    }
+    Ok(())
+}
 
 #[tauri::command]
 #[allow(dead_code)]
@@ -122,4 +154,28 @@ pub async fn start_discovery(state: State<'_, AppState>, app: tauri::AppHandle) 
 pub async fn send_notification(title: String, body: String) -> Result<(), String> {
     tracing::info!("Notification: {} - {}", title, body);
     Ok(())
+}
+
+#[tauri::command]
+#[allow(dead_code)]
+pub async fn setup_hooks() -> Result<(), String> {
+    match call_hooks_endpoint("setup").await {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            tracing::warn!("Failed to setup hooks (server may not be running): {}", e);
+            Ok(())
+        }
+    }
+}
+
+#[tauri::command]
+#[allow(dead_code)]
+pub async fn cleanup_hooks() -> Result<(), String> {
+    match call_hooks_endpoint("cleanup").await {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            tracing::warn!("Failed to cleanup hooks: {}", e);
+            Ok(())
+        }
+    }
 }

@@ -16,6 +16,7 @@ const { startHeartbeatMonitor } = require('./agent-manager');
 const { initFcm } = require('./fcm-service');
 const { authMiddleware } = require('./middleware/auth');
 const rateLimiter = require('./middleware/rate-limit');
+const { autoSetupHooks, removeCamHooks } = require('./hooks-manager');
 
 const app = express();
 const PORT = process.env.CAM_PORT || 3900;
@@ -41,51 +42,6 @@ function getOrCreateToken() {
 
 const CAM_TOKEN = getOrCreateToken();
 process.env.CAM_TOKEN = CAM_TOKEN;
-
-// Auto-configure Claude Code hooks
-function autoSetupHooks() {
-  const claudeSettingsPath = path.join(require('os').homedir(), '.claude', 'settings.json');
-  try {
-    let settings = {};
-    if (fs.existsSync(claudeSettingsPath)) {
-      settings = JSON.parse(fs.readFileSync(claudeSettingsPath, 'utf8'));
-    }
-    if (!settings.hooks) settings.hooks = {};
-
-    const camMarker = 'cam-auto-hook';
-    const hookCmd = `node -e "const http=require('http'),fs=require('fs');let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const p=require('path');const b=JSON.stringify({agentId:p.basename(process.cwd()),event:'HOOK_EVENT',data:JSON.parse(d)});const r=http.request({hostname:'localhost',port:${PORT},path:'/api/hook',method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer ${CAM_TOKEN}','Content-Length':Buffer.byteLength(b)}},()=>{});r.on('error',()=>{});r.write(b);r.end();})"`;
-
-    // Add CAM hooks for each event, merging with existing hooks
-    for (const eventName of ['PreToolUse', 'PostToolUse', 'Stop']) {
-      const eventHook = hookCmd.replace('HOOK_EVENT', eventName);
-      if (!settings.hooks[eventName]) {
-        settings.hooks[eventName] = [];
-      }
-      // Check if CAM hook already exists
-      const hasCamHook = settings.hooks[eventName].some(h =>
-        h.hooks && h.hooks.some(hh => hh[camMarker])
-      );
-      if (!hasCamHook) {
-        settings.hooks[eventName].push({
-          hooks: [{
-            type: 'command',
-            command: eventHook,
-            timeout: 5,
-            [camMarker]: true
-          }]
-        });
-      }
-    }
-
-    fs.mkdirSync(path.dirname(claudeSettingsPath), { recursive: true });
-    fs.writeFileSync(claudeSettingsPath, JSON.stringify(settings, null, 2));
-    console.log('Claude Code hooks auto-configured');
-  } catch (e) {
-    console.warn('Could not auto-configure hooks:', e.message);
-  }
-}
-
-autoSetupHooks();
 
 app.use(helmet());
 const CAM_CORS = process.env.CAM_CORS || '*';
@@ -151,3 +107,7 @@ if (require.main === module) {
 }
 
 module.exports = app;
+module.exports.autoSetupHooks = () => autoSetupHooks(PORT, CAM_TOKEN);
+module.exports.removeCamHooks = removeCamHooks;
+module.exports.PORT = PORT;
+module.exports.CAM_TOKEN = CAM_TOKEN;

@@ -92,6 +92,10 @@ pub fn get_agents(conn: &Connection) -> CamResult<Vec<Agent>> {
             last_heartbeat: row.get(4)?,
             created_at: row.get(5)?,
             updated_at: row.get(6)?,
+            last_message: None,
+            message_count: None,
+            current_tool: None,
+            running_since: None,
         })
     })?.collect::<Result<Vec<_>, _>>()?;
     Ok(agents)
@@ -177,18 +181,26 @@ mod tests {
         conn
     }
 
-    #[test]
-    fn test_upsert_and_get_agent() {
-        let conn = test_db();
-        let agent = Agent {
-            id: "a1".into(),
+    fn make_agent(id: &str) -> Agent {
+        Agent {
+            id: id.into(),
             name: "Test".into(),
             status: AgentStatus::Idle,
             project_path: None,
             last_heartbeat: 1000,
             created_at: 1000,
             updated_at: 1000,
-        };
+            last_message: None,
+            message_count: None,
+            current_tool: None,
+            running_since: None,
+        }
+    }
+
+    #[test]
+    fn test_upsert_and_get_agent() {
+        let conn = test_db();
+        let agent = make_agent("a1");
         upsert_agent(&conn, &agent).unwrap();
         let agents = get_agents(&conn).unwrap();
         assert_eq!(agents.len(), 1);
@@ -198,15 +210,7 @@ mod tests {
     #[test]
     fn test_insert_and_get_messages() {
         let conn = test_db();
-        let agent = Agent {
-            id: "a1".into(),
-            name: "Test".into(),
-            status: AgentStatus::Idle,
-            project_path: None,
-            last_heartbeat: 1000,
-            created_at: 1000,
-            updated_at: 1000,
-        };
+        let agent = make_agent("a1");
         upsert_agent(&conn, &agent).unwrap();
 
         let msg = Message {

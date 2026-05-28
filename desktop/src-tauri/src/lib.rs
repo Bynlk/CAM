@@ -1,4 +1,4 @@
-use tauri::Manager;
+use tauri::{Manager, WindowEvent};
 
 pub mod error;
 pub mod models;
@@ -28,6 +28,8 @@ pub fn run() {
             commands::load_settings_cmd,
             commands::start_discovery,
             commands::send_notification,
+            commands::setup_hooks,
+            commands::cleanup_hooks,
         ])
         .setup(|app| {
             tray::setup_tray(app)?;
@@ -42,7 +44,23 @@ pub fn run() {
                     tracing::error!("Failed to init database: {}", e);
                 }
             }
+            // Setup CAM hooks in Claude Code settings
+            tokio::spawn(async {
+                if let Err(e) = commands::setup_hooks().await {
+                    tracing::warn!("Hooks setup failed: {}", e);
+                }
+            });
             Ok(())
+        })
+        .on_window_event(|_window, event| {
+            if let WindowEvent::CloseRequested { .. } = event {
+                tracing::info!("Window close requested, cleaning up hooks");
+                tokio::spawn(async {
+                    if let Err(e) = commands::cleanup_hooks().await {
+                        tracing::warn!("Hooks cleanup failed: {}", e);
+                    }
+                });
+            }
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
