@@ -2,6 +2,7 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
+use crate::error::CamError;
 
 const HEARTBEAT_TIMEOUT_MS: i64 = 30000;
 
@@ -132,59 +133,68 @@ fn read_agent_row(row: &rusqlite::Row) -> rusqlite::Result<AgentRow> {
 }
 
 fn enrich_agent(conn: &Connection, row: &AgentRow) -> AgentWithStats {
-    let last_msg = conn
-        .prepare("SELECT content, tool_name, event_type FROM messages WHERE agent_id = ?1 ORDER BY timestamp DESC LIMIT 1")
-        .ok()
-        .and_then(|mut stmt| {
-            stmt.query_row(params![row.id], |r| {
-                Ok(LastMessage {
-                    content: r.get::<_, Option<String>>(0)?.map(|s| {
-                        if s.len() > 80 { s[..80].to_string() } else { s }
-                    }),
-                    tool_name: r.get(1)?,
-                    event_type: r.get(2)?,
-                })
+    // Single query with subqueries to avoid N+1 problem
+    let result = conn.query_row(
+        "SELECT
+            a.id, a.name, a.status, a.project_path, a.last_heartbeat, a.created_at, a.updated_at,
+            lm.content as last_msg_content,
+            lm.tool_name as last_msg_tool_name,
+            lm.event_type as last_msg_event_type,
+            (SELECT COUNT(*) FROM messages WHERE agent_id = a.id) as message_count,
+            (SELECT tool_name FROM messages WHERE agent_id = a.id AND event_type = 'tool_use' ORDER BY timestamp DESC LIMIT 1) as current_tool
+        FROM agents a
+        LEFT JOIN messages lm ON lm.id = (
+            SELECT id FROM messages WHERE agent_id = a.id ORDER BY timestamp DESC LIMIT 1
+        )
+        WHERE a.id = ?1",
+        params![row.id],
+        |r| {
+            let last_msg_content: Option<String> = r.get(7)?;
+            let last_msg_tool_name: Option<String> = r.get(8)?;
+            let last_msg_event_type: Option<String> = r.get(9)?;
+
+            let last_message = last_msg_content.map(|c| {
+                let truncated_content = if c.len() > 80 { c[..80].to_string() } else { c };
+                LastMessage {
+                    content: Some(truncated_content),
+                    tool_name: last_msg_tool_name,
+                    event_type: last_msg_event_type.unwrap_or_default(),
+                }
+            });
+
+            Ok(AgentWithStats {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                status: parse_status(&r.get::<_, String>(2)?),
+                project_path: r.get(3)?,
+                last_heartbeat: r.get(4)?,
+                created_at: r.get(5)?,
+                updated_at: r.get(6)?,
+                last_message,
+                message_count: r.get(10)?,
+                current_tool: r.get(11)?,
+                running_since: if parse_status(&r.get::<_, String>(2)?) == AgentStatusEnum::Running {
+                    Some(r.get(6)?)
+                } else {
+                    None
+                },
             })
-            .ok()
-        });
+        },
+    );
 
-    let message_count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM messages WHERE agent_id = ?1",
-            params![row.id],
-            |r| r.get(0),
-        )
-        .unwrap_or(0);
-
-    let current_tool: Option<String> = conn
-        .query_row(
-            "SELECT tool_name FROM messages WHERE agent_id = ?1 AND event_type = 'tool_use' ORDER BY timestamp DESC LIMIT 1",
-            params![row.id],
-            |r| r.get(0),
-        )
-        .ok()
-        .and_then(|v: Option<String>| v);
-
-    let status = parse_status(&row.status);
-    let running_since = if status == AgentStatusEnum::Running {
-        Some(row.updated_at)
-    } else {
-        None
-    };
-
-    AgentWithStats {
+    result.unwrap_or_else(|_| AgentWithStats {
         id: row.id.clone(),
         name: row.name.clone(),
-        status,
+        status: parse_status(&row.status),
         project_path: row.project_path.clone(),
         last_heartbeat: row.last_heartbeat,
         created_at: row.created_at,
         updated_at: row.updated_at,
-        last_message: last_msg,
-        message_count,
-        current_tool,
-        running_since,
-    }
+        last_message: None,
+        message_count: 0,
+        current_tool: None,
+        running_since: None,
+    })
 }
 
 // ─── Public API ──────────────────────────────────────────────────
@@ -194,7 +204,7 @@ pub fn register_agent(
     id: &str,
     name: &str,
     project_path: Option<&str>,
-) -> Result<AgentWithStats, String> {
+) -> Result<AgentWithStats, CamError> {
     let now = now_ms();
     conn.execute(
         "INSERT INTO agents (id, name, status, project_path, last_heartbeat, created_at, updated_at)
@@ -205,10 +215,9 @@ pub fn register_agent(
            last_heartbeat = excluded.last_heartbeat,
            updated_at = excluded.updated_at",
         params![id, name, project_path, now, now, now],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
 
-    get_agent(conn, id).ok_or_else(|| "Failed to retrieve agent".into())
+    get_agent(conn, id).ok_or_else(|| CamError::NotFound("Failed to retrieve agent".into()))
 }
 
 /// Register detected Claude Code processes as agents.
@@ -319,7 +328,7 @@ pub fn get_agents(
     status: Option<&str>,
     limit: i64,
     offset: i64,
-) -> Result<AgentListResult, String> {
+) -> Result<AgentListResult, CamError> {
     let (count_sql, list_sql, params): (&str, &str, Vec<Box<dyn rusqlite::types::ToSql>>) =
         if let Some(s) = status {
             (
@@ -345,10 +354,9 @@ pub fn get_agents(
         .query_row(count_sql, rusqlite::params_from_iter(&params), |r| r.get(0))
         .unwrap_or(0);
 
-    let mut stmt = conn.prepare(list_sql).map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare(list_sql)?;
     let rows: Vec<AgentRow> = stmt
-        .query_map(rusqlite::params_from_iter(&params), read_agent_row)
-        .map_err(|e| e.to_string())?
+        .query_map(rusqlite::params_from_iter(&params), read_agent_row)?
         .filter_map(|r| r.ok())
         .collect();
 
@@ -361,7 +369,7 @@ pub fn update_status(
     conn: &Connection,
     agent_id: &str,
     new_status: AgentStatusEnum,
-) -> Result<AgentWithStats, String> {
+) -> Result<AgentWithStats, CamError> {
     let row = conn
         .query_row(
             "SELECT id, name, status, project_path, last_heartbeat, created_at, updated_at
@@ -369,35 +377,33 @@ pub fn update_status(
             params![agent_id],
             read_agent_row,
         )
-        .map_err(|_| format!("Agent not found: {}", agent_id))?;
+        .map_err(|_| CamError::NotFound(format!("Agent not found: {}", agent_id)))?;
 
     let current = parse_status(&row.status);
     let allowed = current.allowed_transitions();
     if !allowed.contains(&new_status) {
-        return Err(format!(
+        return Err(CamError::InvalidInput(format!(
             "Invalid transition: {} -> {}",
             current.as_str(),
             new_status.as_str()
-        ));
+        )));
     }
 
     let now = now_ms();
     conn.execute(
         "UPDATE agents SET status = ?1, updated_at = ?2 WHERE id = ?3",
         params![new_status.as_str(), now, agent_id],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
 
-    get_agent(conn, agent_id).ok_or_else(|| "Agent not found after update".into())
+    get_agent(conn, agent_id).ok_or_else(|| CamError::NotFound("Agent not found after update".into()))
 }
 
-pub fn heartbeat(conn: &Connection, agent_id: &str) -> Result<(), String> {
+pub fn heartbeat(conn: &Connection, agent_id: &str) -> Result<(), CamError> {
     let now = now_ms();
     conn.execute(
         "UPDATE agents SET last_heartbeat = ?1, updated_at = ?2 WHERE id = ?3",
         params![now, now, agent_id],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(())
 }
 
@@ -411,15 +417,14 @@ pub fn add_message(
     tool_input: Option<&str>,
     tool_result: Option<&str>,
     truncated: bool,
-) -> Result<MessageRow, String> {
+) -> Result<MessageRow, CamError> {
     let id = Uuid::new_v4().to_string();
     let now = now_ms();
     conn.execute(
         "INSERT INTO messages (id, agent_id, event_type, content, tool_name, tool_input, tool_result, timestamp, truncated)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![id, agent_id, event_type, content, tool_name, tool_input, tool_result, now, truncated as i32],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
 
     Ok(MessageRow {
         id,
@@ -439,7 +444,7 @@ pub fn get_messages(
     agent_id: &str,
     before: Option<i64>,
     limit: i64,
-) -> Result<MessageListResult, String> {
+) -> Result<MessageListResult, CamError> {
     let (sql, query_params): (String, Vec<Box<dyn rusqlite::types::ToSql>>) = if let Some(b) = before {
         (
             "SELECT id, agent_id, event_type, content, tool_name, tool_input, tool_result, timestamp, truncated
@@ -456,7 +461,7 @@ pub fn get_messages(
         )
     };
 
-    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare(&sql)?;
     let params_ref: Vec<&dyn rusqlite::types::ToSql> = query_params.iter().map(|p| p.as_ref()).collect();
     let mut messages: Vec<MessageRow> = stmt
         .query_map(params_ref.as_slice(), |row| {
@@ -472,8 +477,7 @@ pub fn get_messages(
                 timestamp: row.get(7)?,
                 truncated: truncated_int != 0,
             })
-        })
-        .map_err(|e| e.to_string())?
+        })?
         .filter_map(|r| r.ok())
         .collect();
 

@@ -4,6 +4,7 @@ import { router } from '../router';
 export function createHeader(): HTMLElement {
   const header = document.createElement('header');
   header.className = 'header';
+  header.setAttribute('role', 'banner');
   header.innerHTML = `
     <div class="header-left">
       <div class="header-logo">

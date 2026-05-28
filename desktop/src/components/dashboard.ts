@@ -2,6 +2,8 @@ import { api } from '../api';
 import { createAgentCard, updateAgentCard } from './agent-card';
 import { createLoadingSkeleton } from './loading-skeleton';
 import { createEmptyState } from './empty-state';
+import { showToast } from './toast';
+import { inboxIcon } from '../icons';
 import type { Agent, AgentStatus } from '../types';
 
 type FilterType = 'all' | AgentStatus;
@@ -12,12 +14,14 @@ export function createDashboard(): HTMLElement {
 
   const filterBar = document.createElement('div');
   filterBar.className = 'filter-bar';
+  filterBar.setAttribute('role', 'group');
+  filterBar.setAttribute('aria-label', '筛选 Agent 状态');
   filterBar.innerHTML = `
-    <button class="filter-pill active" data-filter="all">全部</button>
-    <button class="filter-pill" data-filter="RUNNING">运行中</button>
-    <button class="filter-pill" data-filter="COMPLETED">已完成</button>
-    <button class="filter-pill" data-filter="ERROR">错误</button>
-    <button class="filter-pill" data-filter="IDLE">空闲</button>
+    <button class="filter-pill active" data-filter="all" aria-pressed="true">全部</button>
+    <button class="filter-pill" data-filter="RUNNING" aria-pressed="false">运行中</button>
+    <button class="filter-pill" data-filter="COMPLETED" aria-pressed="false">已完成</button>
+    <button class="filter-pill" data-filter="ERROR" aria-pressed="false">错误</button>
+    <button class="filter-pill" data-filter="IDLE" aria-pressed="false">空闲</button>
   `;
 
   const grid = document.createElement('div');
@@ -35,8 +39,12 @@ export function createDashboard(): HTMLElement {
     const pill = (e.target as HTMLElement).closest('.filter-pill');
     if (!pill) return;
 
-    filterBar.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
+    filterBar.querySelectorAll('.filter-pill').forEach(p => {
+      p.classList.remove('active');
+      p.setAttribute('aria-pressed', 'false');
+    });
     pill.classList.add('active');
+    pill.setAttribute('aria-pressed', 'true');
     currentFilter = (pill as HTMLElement).dataset.filter as FilterType;
     renderAgents();
   });
@@ -53,7 +61,7 @@ export function createDashboard(): HTMLElement {
     grid.innerHTML = '';
     if (filtered.length === 0) {
       grid.appendChild(createEmptyState(
-        '📭',
+        inboxIcon,
         '暂无 Agent',
         currentFilter === 'all' ? '等待 Agent 连接...' : '没有匹配的 Agent'
       ));
@@ -93,6 +101,7 @@ export function createDashboard(): HTMLElement {
       renderAgents();
     } catch (err) {
       console.error('Failed to load agents:', err);
+      showToast({ type: 'error', message: '加载 Agent 列表失败' });
     }
   }
 

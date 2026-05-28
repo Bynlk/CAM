@@ -8,6 +8,7 @@ use serde::Deserialize;
 
 use super::ServerState;
 use super::utils;
+use crate::error::CamError;
 
 // ─── Health & Config ─────────────────────────────────────────────
 
@@ -18,7 +19,6 @@ pub async fn health() -> impl IntoResponse {
 pub async fn config(State(state): State<ServerState>) -> impl IntoResponse {
     Json(serde_json::json!({
         "port": state.port,
-        "token": state.token,
         "bind": "127.0.0.1"
     }))
 }
@@ -27,8 +27,8 @@ pub async fn connect_info(State(state): State<ServerState>) -> impl IntoResponse
     let lan_ip = utils::get_lan_ip();
     Json(serde_json::json!({
         "url": format!("http://{}:{}", lan_ip, state.port),
-        "token": state.token,
-        "version": "2.0"
+        "port": state.port,
+        "host": lan_ip
     }))
 }
 
@@ -50,7 +50,14 @@ pub async fn register_agent(
     let conn = db.as_ref().ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
     super::agent::register_agent(conn, &body.id, &body.name, body.project_path.as_deref())
         .map(|agent| (StatusCode::CREATED, Json(agent)))
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+        .map_err(|e| match e {
+            CamError::NotFound(_) => StatusCode::NOT_FOUND,
+            CamError::InvalidInput(_) => StatusCode::BAD_REQUEST,
+            _ => {
+                tracing::error!("Register agent error: {}", e);
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
+        })
 }
 
 #[derive(Deserialize)]
@@ -66,17 +73,23 @@ pub async fn get_agents(
 ) -> Result<impl IntoResponse, StatusCode> {
     let db = state.db.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let conn = db.as_ref().ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-    let limit = q.limit.unwrap_or(20);
-    let offset = q.offset.unwrap_or(0);
+    let limit = q.limit.unwrap_or(20).clamp(1, 500);
+    let offset = q.offset.unwrap_or(0).max(0);
     super::agent::get_agents(conn, q.status.as_deref(), limit, offset)
         .map(Json)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+        .map_err(|e| {
+            tracing::error!("Get agents error: {}", e);
+            StatusCode::INTERNAL_SERVER_ERROR
+        })
 }
 
 pub async fn get_agent(
     State(state): State<ServerState>,
     Path(id): Path<String>,
 ) -> Result<impl IntoResponse, StatusCode> {
+    if id.len() > 256 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let db = state.db.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let conn = db.as_ref().ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
     match super::agent::get_agent(conn, &id) {
@@ -96,23 +109,35 @@ pub async fn get_messages(
     Path(id): Path<String>,
     Query(q): Query<MessageQuery>,
 ) -> Result<impl IntoResponse, StatusCode> {
+    if id.len() > 256 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let db = state.db.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let conn = db.as_ref().ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-    let limit = q.limit.unwrap_or(50);
+    let limit = q.limit.unwrap_or(50).clamp(1, 500);
     super::agent::get_messages(conn, &id, q.before, limit)
         .map(Json)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+        .map_err(|e| {
+            tracing::error!("Get messages error: {}", e);
+            StatusCode::INTERNAL_SERVER_ERROR
+        })
 }
 
 pub async fn heartbeat(
     State(state): State<ServerState>,
     Path(id): Path<String>,
 ) -> Result<impl IntoResponse, StatusCode> {
+    if id.len() > 256 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let db = state.db.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let conn = db.as_ref().ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
     super::agent::heartbeat(conn, &id)
         .map(|()| Json(serde_json::json!({ "ok": true })))
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+        .map_err(|e| {
+            tracing::error!("Heartbeat error: {}", e);
+            StatusCode::INTERNAL_SERVER_ERROR
+        })
 }
 
 // ─── SSE Stream ──────────────────────────────────────────────────
@@ -174,13 +199,14 @@ pub async fn handle_hook(
     let data = body.data.unwrap_or(serde_json::Value::Null);
     match super::hooks::parse_hook_event(&state, &body.agent_id, &body.event, &data) {
         Ok(msg) => Ok((StatusCode::CREATED, Json(msg))),
-        Err(e) => {
-            if e.contains("not found") {
-                Err(StatusCode::NOT_FOUND)
-            } else {
-                Err(StatusCode::BAD_REQUEST)
+        Err(e) => match e {
+            CamError::NotFound(_) => Err(StatusCode::NOT_FOUND),
+            CamError::InvalidInput(_) => Err(StatusCode::BAD_REQUEST),
+            _ => {
+                tracing::error!("Hook error: {}", e);
+                Err(StatusCode::INTERNAL_SERVER_ERROR)
             }
-        }
+        },
     }
 }
 
@@ -191,7 +217,10 @@ pub async fn hooks_setup(
         Ok(()) => Ok(Json(serde_json::json!({ "ok": true }))),
         Err(e) => {
             tracing::warn!("Hooks setup failed: {}", e);
-            Err(StatusCode::INTERNAL_SERVER_ERROR)
+            match e {
+                CamError::InvalidInput(_) => Err(StatusCode::BAD_REQUEST),
+                _ => Err(StatusCode::INTERNAL_SERVER_ERROR),
+            }
         }
     }
 }

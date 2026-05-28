@@ -3,6 +3,7 @@ use serde_json::Value;
 use super::ServerState;
 use super::agent;
 use super::utils::truncate;
+use crate::error::CamError;
 
 fn event_type_for(event: &str) -> &str {
     match event {
@@ -28,13 +29,13 @@ pub fn parse_hook_event(
     agent_id: &str,
     event: &str,
     data: &Value,
-) -> Result<serde_json::Value, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
-    let conn = db.as_ref().ok_or("Database not initialized")?;
+) -> Result<serde_json::Value, CamError> {
+    let db = state.db.lock().map_err(|e| CamError::Other(e.to_string()))?;
+    let conn = db.as_ref().ok_or_else(|| CamError::Other("Database not initialized".into()))?;
 
     // Ensure agent exists
     let _agent = agent::get_agent(conn, agent_id)
-        .ok_or_else(|| format!("Agent not found: {}", agent_id))?;
+        .ok_or_else(|| CamError::NotFound(format!("Agent not found: {}", agent_id)))?;
 
     // Update heartbeat
     let _ = agent::heartbeat(conn, agent_id);
@@ -78,9 +79,9 @@ pub fn parse_hook_event(
                         .cloned()
                         .unwrap_or(Value::Object(serde_json::Map::new()));
                     let input_str = serde_json::to_string(&input_val).unwrap_or_default();
-                    let result = truncate(&input_str);
-                    tool_input = Some(result.text);
-                    truncated = result.truncated;
+                    let (text, was_truncated) = truncate(&input_str);
+                    tool_input = Some(text);
+                    truncated = was_truncated;
                 }
             }
         }
@@ -100,9 +101,9 @@ pub fn parse_hook_event(
                     .cloned()
                     .unwrap_or(Value::Object(serde_json::Map::new()));
                 let result_str = serde_json::to_string(&result_val).unwrap_or_default();
-                let result = truncate(&result_str);
-                tool_result = Some(result.text);
-                truncated = result.truncated;
+                let (text, was_truncated) = truncate(&result_str);
+                tool_result = Some(text);
+                truncated = was_truncated;
             }
         }
         "Stop" | "SubagentStop" => {
@@ -164,8 +165,7 @@ pub fn parse_hook_event(
         tool_input.as_deref(),
         tool_result.as_deref(),
         truncated,
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
 
     // Broadcast message to SSE clients
     let _ = state.broadcaster.send(super::SseEvent {

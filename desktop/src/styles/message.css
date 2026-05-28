@@ -232,14 +232,21 @@
   display: block;
 }
 
-.tool-card-expand {
-  width: 14px;
-  height: 14px;
+.tool-card-expand-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
   color: var(--text-tertiary);
   transition: transform var(--transition-normal);
 }
 
-.tool-card.expanded .tool-card-expand {
+.tool-card.expanded .tool-card-expand-btn {
   transform: rotate(90deg);
 }
 

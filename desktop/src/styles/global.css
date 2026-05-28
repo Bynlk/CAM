@@ -91,11 +91,13 @@ a {
 .status-dot[data-status="RUNNING"] {
   background: var(--status-running);
   animation: breathe 2s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 .status-dot[data-status="RETRYING"] {
   background: var(--status-retrying);
   animation: blink 0.5s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 .status-dot[data-status="COMPLETED"] {
@@ -105,6 +107,14 @@ a {
 
 .status-dot[data-status="ERROR"] {
   background: var(--status-error);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-dot[data-status="RUNNING"],
+  .status-dot[data-status="RETRYING"],
+  .status-dot[data-status="COMPLETED"] {
+    animation: none;
+  }
 }
 
 /* Error fallback (Tauri not available) */

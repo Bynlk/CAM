@@ -12,15 +12,19 @@ export function getBaseUrl(): string {
 
 /** Initialize connection to embedded server. Retries if server isn't ready yet. */
 export async function initServerConnection(): Promise<{ port: number; token: string }> {
+  // Get token from Tauri IPC (not from HTTP endpoint — security fix)
+  const status = await invoke<ConnectionStatus>('get_connection_status');
+  _token = status.token || '';
+  _baseUrl = status.serverUrl || 'http://localhost:3900';
+
   // Retry up to 10 times (5s total) — server may not be ready when frontend loads
   for (let i = 0; i < 10; i++) {
     try {
-      const resp = await fetch('http://localhost:3900/api/config');
+      const resp = await fetch(`${_baseUrl}/api/config`);
       if (resp.ok) {
         const config = await resp.json();
         _baseUrl = `http://localhost:${config.port}`;
-        _token = config.token;
-        return { port: config.port, token: config.token };
+        return { port: config.port, token: _token };
       }
     } catch {
       // Server not ready yet
@@ -28,7 +32,7 @@ export async function initServerConnection(): Promise<{ port: number; token: str
     await new Promise(r => setTimeout(r, 500));
   }
   // Final fallback
-  return { port: 3900, token: '' };
+  return { port: 3900, token: _token };
 }
 
 function authHeaders(): Record<string, string> {
@@ -39,7 +43,14 @@ function authHeaders(): Record<string, string> {
 
 async function httpGet<T>(path: string): Promise<T> {
   const resp = await fetch(`${_baseUrl}${path}`, { headers: authHeaders() });
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  if (!resp.ok) {
+    const text = await resp.text().catch(() => '');
+    throw new Error(`HTTP ${resp.status}: ${text.slice(0, 200)}`);
+  }
+  const contentType = resp.headers.get('content-type');
+  if (!contentType?.includes('application/json')) {
+    throw new Error(`Unexpected response type: ${contentType}`);
+  }
   return resp.json();
 }
 
@@ -49,7 +60,14 @@ async function httpPost<T>(path: string, body?: unknown): Promise<T> {
     headers: authHeaders(),
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  if (!resp.ok) {
+    const text = await resp.text().catch(() => '');
+    throw new Error(`HTTP ${resp.status}: ${text.slice(0, 200)}`);
+  }
+  const contentType = resp.headers.get('content-type');
+  if (!contentType?.includes('application/json')) {
+    throw new Error(`Unexpected response type: ${contentType}`);
+  }
   return resp.json();
 }
 
@@ -70,7 +88,7 @@ export const api = {
   loadSettings: () => invoke<Settings>('load_settings_cmd'),
 
   /** Get server info for phone connection (QR code) */
-  getConnectInfo: () => httpGet<{ url: string; token: string; version: string }>('/api/connect-info'),
+  getConnectInfo: () => httpGet<{ url: string; port: number; host: string }>('/api/connect-info'),
 
   /** Register agent (used by Claude Code hooks) */
   registerAgent: (id: string, name: string, projectPath?: string) =>

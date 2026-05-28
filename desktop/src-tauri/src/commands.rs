@@ -32,11 +32,14 @@ pub async fn get_messages(
 #[allow(dead_code)]
 pub async fn get_connection_status(state: State<'_, AppState>) -> Result<ConnectionStatus, String> {
     let port = *state.server_port.lock().map_err(|e| e.to_string())?;
+    let token = state.server_state.lock().map_err(|e| e.to_string())?
+        .as_ref().map(|s| s.token.clone()).unwrap_or_default();
     Ok(ConnectionStatus {
         connected: true,
         server_url: format!("http://localhost:{}", port),
         reconnecting: false,
         agent_count: 0,
+        token: Some(token),
     })
 }
 

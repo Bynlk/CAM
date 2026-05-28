@@ -19,6 +19,7 @@ export async function initApp() {
 
   const main = document.createElement('main');
   main.className = 'app-main';
+  main.setAttribute('role', 'main');
   app.appendChild(main);
 
   router.on('dashboard', async () => {

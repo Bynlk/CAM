@@ -2,15 +2,11 @@ use tauri::{Manager, WindowEvent};
 
 pub mod error;
 pub mod models;
-pub mod api;
 pub mod state;
 pub mod settings;
 pub mod db;
-pub mod sse;
-pub mod discovery;
 pub mod commands;
 pub mod tray;
-pub mod window_state;
 pub mod server;
 
 fn read_or_create_token() -> String {
@@ -36,6 +32,11 @@ fn read_or_create_token() -> String {
         .map(char::from)
         .collect();
     let _ = std::fs::write(&path, &token);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
     tracing::info!("Auto-generated token saved to {}", path.display());
     token
 }
@@ -62,7 +63,10 @@ pub fn run() {
             // Initialize database
             match db::init_db() {
                 Ok(conn) => {
-                    let mut db = app_state.db.lock().map_err(|e| e.to_string())?;
+                    let mut db = app_state.db.lock().unwrap_or_else(|e| {
+                    tracing::warn!("Mutex poisoned, recovering: {}", e);
+                    e.into_inner()
+                });
                     *db = Some(conn);
                     tracing::info!("Database initialized");
                 }
@@ -91,9 +95,18 @@ pub fn run() {
                 match server::app::start_server(initial_port, server_state.clone()).await {
                     Ok((port, tx)) => {
                         tracing::info!("Embedded HTTP server started on port {}", port);
-                        *server_state_handle.lock().expect("server_state mutex poisoned") = Some(server_state);
-                        *server_port_handle.lock().expect("server_port mutex poisoned") = port;
-                        *shutdown_handle.lock().expect("shutdown mutex poisoned") = Some(tx);
+                        *server_state_handle.lock().unwrap_or_else(|e| {
+                            tracing::warn!("Mutex poisoned, recovering: {}", e);
+                            e.into_inner()
+                        }) = Some(server_state);
+                        *server_port_handle.lock().unwrap_or_else(|e| {
+                            tracing::warn!("Mutex poisoned, recovering: {}", e);
+                            e.into_inner()
+                        }) = port;
+                        *shutdown_handle.lock().unwrap_or_else(|e| {
+                            tracing::warn!("Mutex poisoned, recovering: {}", e);
+                            e.into_inner()
+                        }) = Some(tx);
 
                         // Write port to ~/.cam/port for hooks to use
                         let mut port_path = dirs::home_dir().unwrap_or_default();
@@ -111,7 +124,10 @@ pub fn run() {
                             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
                             let detected = server::detect::detect_running_claude_processes().await;
                             if !detected.is_empty() {
-                                let db = db_for_scan.lock().expect("db_for_scan mutex poisoned");
+                                let db = db_for_scan.lock().unwrap_or_else(|e| {
+                                    tracing::warn!("Mutex poisoned, recovering: {}", e);
+                                    e.into_inner()
+                                });
                                 if let Some(conn) = db.as_ref() {
                                     let agents = server::agent::register_detected_agents(conn, &detected);
                                     if !agents.is_empty() {
@@ -130,7 +146,10 @@ pub fn run() {
 
                                 // Heartbeat check (lock scope)
                                 {
-                                    let db = db_for_hb.lock().expect("db_for_hb mutex poisoned");
+                                    let db = db_for_hb.lock().unwrap_or_else(|e| {
+                                        tracing::warn!("Mutex poisoned, recovering: {}", e);
+                                        e.into_inner()
+                                    });
                                     if let Some(conn) = db.as_ref() {
                                         let count = server::agent::check_heartbeats(conn);
                                         if count > 0 {
@@ -145,7 +164,10 @@ pub fn run() {
                                     scan_tick = 0;
                                     let detected = server::detect::detect_running_claude_processes().await;
                                     if !detected.is_empty() {
-                                        let db = db_for_hb.lock().expect("db_for_hb mutex poisoned");
+                                        let db = db_for_hb.lock().unwrap_or_else(|e| {
+                                            tracing::warn!("Mutex poisoned, recovering: {}", e);
+                                            e.into_inner()
+                                        });
                                         if let Some(conn) = db.as_ref() {
                                             let new_agents = server::agent::register_detected_agents(conn, &detected);
                                             if !new_agents.is_empty() {
@@ -162,12 +184,17 @@ pub fn run() {
                             let mut interval = tokio::time::interval(std::time::Duration::from_secs(3600));
                             loop {
                                 interval.tick().await;
-                                let db = db_for_cleanup.lock().expect("db_for_cleanup mutex poisoned");
+                                let db = db_for_cleanup.lock().unwrap_or_else(|e| {
+                                    tracing::warn!("Mutex poisoned, recovering: {}", e);
+                                    e.into_inner()
+                                });
                                 if let Some(conn) = db.as_ref() {
                                     let count = server::agent::cleanup_old_messages(conn);
                                     if count > 0 {
                                         tracing::info!("Cleaned up {} old messages", count);
                                     }
+                                    // WAL checkpoint to prevent unbounded growth
+                                    let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
                                 }
                             }
                         });

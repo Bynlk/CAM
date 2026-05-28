@@ -1,9 +1,12 @@
 import { chevronIcon } from '../icons';
+import { escapeHtml } from '../utils';
 import type { Agent } from '../types';
 
 export function createSidebar(agents: Agent[], activeId: string | null, onSwitch: (id: string) => void): HTMLElement {
   const sidebar = document.createElement('aside');
   sidebar.className = 'sidebar';
+  sidebar.setAttribute('role', 'navigation');
+  sidebar.setAttribute('aria-label', 'Agent 列表');
 
   sidebar.innerHTML = `
     <div class="sidebar-header">
@@ -48,10 +51,4 @@ export function createSidebar(agents: Agent[], activeId: string | null, onSwitch
   }
 
   return sidebar;
-}
-
-function escapeHtml(str: string): string {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
 }

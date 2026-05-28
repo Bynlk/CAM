@@ -1,20 +1,75 @@
 use axum::{
     Extension, Router,
+    http::Method,
     middleware,
     routing::{get, post},
 };
-use tower_http::cors::{CorsLayer, Any};
+use std::sync::Arc;
+use std::time::Instant;
+use tokio::sync::Mutex;
+use tower_http::cors::CorsLayer;
 
 use super::ServerState;
 use super::auth::auth_middleware;
 use super::routes;
 
+/// Simple in-memory rate limiter state
+struct RateLimiter {
+    requests: Vec<Instant>,
+    max_requests: usize,
+    window: std::time::Duration,
+}
+
+impl RateLimiter {
+    fn new(max_requests: usize, window: std::time::Duration) -> Self {
+        Self {
+            requests: Vec::new(),
+            max_requests,
+            window,
+        }
+    }
+
+    fn check(&mut self) -> bool {
+        let now = Instant::now();
+        self.requests.retain(|t| now.duration_since(*t) < self.window);
+        if self.requests.len() >= self.max_requests {
+            false
+        } else {
+            self.requests.push(now);
+            true
+        }
+    }
+}
+
+async fn rate_limit_middleware(
+    req: axum::http::Request<axum::body::Body>,
+    next: axum::middleware::Next,
+) -> Result<axum::response::Response, axum::http::StatusCode> {
+    // Extract rate limiter from extensions
+    let limiter = req.extensions().get::<Arc<Mutex<RateLimiter>>>().cloned();
+    if let Some(limiter) = limiter {
+        let mut rl = limiter.lock().await;
+        if !rl.check() {
+            return Err(axum::http::StatusCode::TOO_MANY_REQUESTS);
+        }
+    }
+    Ok(next.run(req).await)
+}
+
 /// Build the axum Router with all routes
 pub fn build_router(state: ServerState) -> Router {
+    let allowed_origins = vec![
+        format!("http://localhost:{}", state.port).parse::<axum::http::HeaderValue>().unwrap(),
+        format!("http://127.0.0.1:{}", state.port).parse::<axum::http::HeaderValue>().unwrap(),
+        "tauri://localhost".parse::<axum::http::HeaderValue>().unwrap(),
+        "https://tauri.localhost".parse::<axum::http::HeaderValue>().unwrap(),
+    ];
     let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
+        .allow_origin(allowed_origins)
+        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_headers(tower_http::cors::Any);
+
+    let rate_limiter = Arc::new(Mutex::new(RateLimiter::new(60, std::time::Duration::from_secs(60))));
 
     Router::new()
         // Public routes (no auth)
@@ -32,6 +87,8 @@ pub fn build_router(state: ServerState) -> Router {
         .route("/api/hooks/setup", post(routes::hooks_setup))
         .route("/api/hooks/cleanup", post(routes::hooks_cleanup))
         .route("/api/devices/register", post(routes::register_device))
+        .layer(middleware::from_fn(rate_limit_middleware))
+        .layer(Extension(rate_limiter))
         .layer(middleware::from_fn(auth_middleware))
         .layer(Extension(state.token.clone()))
         .layer(cors)

@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
+use crate::error::CamError;
 
 const CAM_MARKER: &str = "cam-auto-hook";
 
@@ -20,13 +21,14 @@ fn load_settings() -> serde_json::Value {
     }
 }
 
-fn save_settings(settings: &serde_json::Value) -> Result<(), String> {
+fn save_settings(settings: &serde_json::Value) -> Result<(), CamError> {
     let path = claude_settings_path();
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        fs::create_dir_all(parent)?;
     }
-    let data = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    fs::write(&path, data).map_err(|e| e.to_string())
+    let data = serde_json::to_string_pretty(settings)?;
+    fs::write(&path, data)?;
+    Ok(())
 }
 
 fn has_cam_hook(hooks: &[serde_json::Value]) -> bool {
@@ -41,12 +43,20 @@ fn has_cam_hook(hooks: &[serde_json::Value]) -> bool {
     })
 }
 
+fn validate_token(token: &str) -> Result<(), CamError> {
+    if !token.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(CamError::InvalidInput("Token must contain only alphanumeric characters".to_string()));
+    }
+    Ok(())
+}
+
 /// Setup CAM hooks in ~/.claude/settings.json
-pub fn setup_hooks(port: u16, token: &str) -> Result<(), String> {
+pub fn setup_hooks(port: u16, token: &str) -> Result<(), CamError> {
+    validate_token(token)?;
     let mut settings = load_settings();
     let hooks = settings
         .as_object_mut()
-        .ok_or("Invalid settings format")?
+        .ok_or_else(|| CamError::Other("Invalid settings format".into()))?
         .entry("hooks")
         .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
 
@@ -59,13 +69,13 @@ pub fn setup_hooks(port: u16, token: &str) -> Result<(), String> {
         let event_hook = hook_cmd.replace("HOOK_EVENT", event_name);
         let hooks_obj = hooks
             .as_object_mut()
-            .ok_or("Invalid hooks format")?;
+            .ok_or_else(|| CamError::Other("Invalid hooks format".into()))?;
 
         let event_hooks = hooks_obj
             .entry(*event_name)
             .or_insert_with(|| serde_json::Value::Array(vec![]))
             .as_array_mut()
-            .ok_or("Invalid event hooks format")?;
+            .ok_or_else(|| CamError::Other("Invalid event hooks format".into()))?;
 
         // Clean up non-marked CAM hooks (duplicates from previous versions or manual additions)
         event_hooks.retain(|h| {
@@ -111,7 +121,7 @@ pub fn setup_hooks(port: u16, token: &str) -> Result<(), String> {
 }
 
 /// Remove CAM hooks from ~/.claude/settings.json
-pub fn cleanup_hooks() -> Result<(), String> {
+pub fn cleanup_hooks() -> Result<(), CamError> {
     let path = claude_settings_path();
     if !path.exists() {
         return Ok(());

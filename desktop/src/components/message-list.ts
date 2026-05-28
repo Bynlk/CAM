@@ -18,6 +18,9 @@ export function createMessageList(agentId: string): MessageListHandle {
   const container = document.createElement('div');
   container.className = 'message-area';
   container.id = `message-area-${agentId}`;
+  container.setAttribute('role', 'log');
+  container.setAttribute('aria-live', 'polite');
+  container.setAttribute('aria-label', '消息列表');
 
   const scrollBtn = document.createElement('button');
   scrollBtn.className = 'scroll-to-bottom hidden';

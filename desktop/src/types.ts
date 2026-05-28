@@ -37,6 +37,7 @@ export interface ConnectionStatus {
   serverUrl: string;
   reconnecting: boolean;
   agentCount: number;
+  token?: string;
 }
 
 export interface Settings {

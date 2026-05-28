@@ -1,4 +1,5 @@
 import { toolIcon, checkIcon, copyIcon, chevronIcon } from '../icons';
+import { escapeHtml } from '../utils';
 import type { Message } from '../types';
 
 export function createToolCallCard(message: Message): HTMLElement {
@@ -16,7 +17,7 @@ export function createToolCallCard(message: Message): HTMLElement {
       ${message.toolName ? `<span class="tool-card-name">${escapeHtml(message.toolName)}</span>` : ''}
       <div class="tool-card-actions">
         <button class="tool-card-copy" title="复制" aria-label="复制内容">${copyIcon}</button>
-        <span class="tool-card-expand">${chevronIcon}</span>
+        <button class="tool-card-expand-btn" aria-expanded="false" aria-label="展开/折叠">${chevronIcon}</button>
       </div>
     </div>
     <div class="tool-card-body">${escapeHtml(bodyContent)}</div>
@@ -40,7 +41,7 @@ export function createToolResultCard(message: Message): HTMLElement {
       ${message.toolName ? `<span class="tool-card-name">${escapeHtml(message.toolName)}</span>` : ''}
       <div class="tool-card-actions">
         <button class="tool-card-copy" title="复制" aria-label="复制内容">${copyIcon}</button>
-        <span class="tool-card-expand">${chevronIcon}</span>
+        <button class="tool-card-expand-btn" aria-expanded="false" aria-label="展开/折叠">${chevronIcon}</button>
       </div>
     </div>
     <div class="tool-card-body">${escapeHtml(displayContent)}</div>
@@ -52,9 +53,13 @@ export function createToolResultCard(message: Message): HTMLElement {
 
 function setupCardInteractions(card: HTMLElement, content: string): void {
   const header = card.querySelector('.tool-card-header')!;
+  const expandBtn = card.querySelector('.tool-card-expand-btn') as HTMLElement | null;
   header.addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('.tool-card-copy')) return;
     card.classList.toggle('expanded');
+    if (expandBtn) {
+      expandBtn.setAttribute('aria-expanded', card.classList.contains('expanded') ? 'true' : 'false');
+    }
   });
 
   const copyBtn = card.querySelector('.tool-card-copy')!;
@@ -79,8 +84,3 @@ function setupCardInteractions(card: HTMLElement, content: string): void {
   });
 }
 
-function escapeHtml(str: string): string {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
-}

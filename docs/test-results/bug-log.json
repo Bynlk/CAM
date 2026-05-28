@@ -1,0 +1,61 @@
+{
+  "bugs": [
+    {
+      "id": 1,
+      "title": "Auth Middleware 完全失效 - 所有 API 端点无需认证",
+      "severity": "P0",
+      "phase": "Phase 1/4",
+      "file": "auth.rs",
+      "status": "closed",
+      "fixReport": "fix-report-1.md",
+      "reviewReport": "review-report-1.md"
+    },
+    {
+      "id": 2,
+      "title": "get_agents SQL 注入风险 - status 参数 format!() 拼接",
+      "severity": "P1",
+      "phase": "Phase 4",
+      "file": "agent.rs",
+      "status": "closed",
+      "fixReport": "fix-report-2.md",
+      "reviewReport": "review-report-2.md"
+    },
+    {
+      "id": 3,
+      "title": "PreToolUse@COMPLETED 静默失败 - update_status 错误被丢弃",
+      "severity": "P1",
+      "phase": "Phase 2/5",
+      "file": "hooks.rs",
+      "status": "closed",
+      "fixReport": "fix-report-3.md",
+      "reviewReport": "review-report-3.md"
+    },
+    {
+      "id": 4,
+      "title": "settings.json 中重复 CAM Hook 条目",
+      "severity": "P2",
+      "phase": "Phase 1",
+      "file": "hook_setup.rs",
+      "status": "closed",
+      "fixReport": "fix-report-4.md",
+      "reviewReport": "review-report-4.md"
+    },
+    {
+      "id": 5,
+      "title": "projectPath 返回 \\.\pipe\\ 而非实际路径",
+      "severity": "P2",
+      "phase": "Phase 1",
+      "file": "agent.rs / detect.rs",
+      "status": "closed",
+      "fixReport": "fix-report-5.md",
+      "reviewReport": "review-report-5.md"
+    }
+  ],
+  "stats": {
+    "total": 5,
+    "open": 0,
+    "fixed": 0,
+    "reviewed": 0,
+    "closed": 5
+  }
+}

@@ -1,4 +1,5 @@
 import { alertIcon, checkIcon } from '../icons';
+import { escapeHtml } from '../utils';
 
 type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -15,6 +16,8 @@ function getContainer(): HTMLElement {
     container = document.createElement('div');
     container.className = 'toast-container';
     container.id = 'toast-container';
+    container.setAttribute('role', 'status');
+    container.setAttribute('aria-live', 'polite');
     document.body.appendChild(container);
   }
   return container;
@@ -30,6 +33,7 @@ export function showToast(options: ToastOptions): void {
 
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
+  toast.setAttribute('role', 'alert');
 
   const iconMap: Record<ToastType, string> = {
     success: checkIcon,
@@ -58,10 +62,4 @@ function dismissToast(toast: HTMLElement): void {
   if (!toast.parentElement) return;
   toast.classList.add('dismissing');
   setTimeout(() => toast.remove(), 200);
-}
-
-function escapeHtml(str: string): string {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
 }

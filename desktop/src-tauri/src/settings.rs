@@ -3,7 +3,7 @@ use std::fs;
 use crate::models::Settings;
 use crate::error::CamResult;
 
-#[allow(dead_code)]
+
 fn settings_path() -> PathBuf {
     let mut path = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
     path.push(".cam-desktop");
@@ -12,7 +12,7 @@ fn settings_path() -> PathBuf {
     path
 }
 
-#[allow(dead_code)]
+
 pub fn load_settings() -> Settings {
     let path = settings_path();
     load_settings_from(&path)
@@ -27,7 +27,7 @@ fn load_settings_from(path: &PathBuf) -> Settings {
     }
 }
 
-#[allow(dead_code)]
+
 pub fn save_settings(settings: &Settings) -> CamResult<()> {
     let path = settings_path();
     save_settings_to(&path, settings)

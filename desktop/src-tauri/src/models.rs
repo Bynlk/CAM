@@ -59,6 +59,8 @@ pub struct ConnectionStatus {
     pub server_url: String,
     pub reconnecting: bool,
     pub agent_count: i32,
+    #[serde(default)]
+    pub token: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

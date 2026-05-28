@@ -15,6 +15,11 @@
   opacity: 0.3;
 }
 
+.empty-state-icon svg {
+  width: 48px;
+  height: 48px;
+}
+
 .empty-state-title {
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
