@@ -109,6 +109,23 @@ async fn connect_and_listen(app: &AppHandle, client: &CamClient) -> CamResult<()
                     let _ = app.emit("sse-message", &data);
                 } else if event_name == "agent_update" {
                     let _ = app.emit("sse-agent-update", &data);
+
+                    // Detect terminal states and trigger system notification
+                    if let Ok(update) = serde_json::from_str::<serde_json::Value>(&data) {
+                        let status = update["status"].as_str().unwrap_or("");
+                        let name = update["name"].as_str().unwrap_or("Agent");
+                        if status == "COMPLETED" || status == "ERROR" {
+                            let (title, body) = if status == "COMPLETED" {
+                                (format!("{} 完成", name), "任务已完成".to_string())
+                            } else {
+                                (format!("{} 出错", name), "任务执行出错，请检查".to_string())
+                            };
+                            let _ = app.emit("show-notification", serde_json::json!({
+                                "title": title,
+                                "body": body
+                            }));
+                        }
+                    }
                 }
             }
             current_event.clear();
