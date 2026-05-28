@@ -41,22 +41,12 @@ pub fn calc_backoff(attempt: u64) -> u64 {
 
 #[allow(dead_code)]
 pub fn parse_event_line(line: &str) -> Option<String> {
-    let line = line.trim();
-    if let Some(rest) = line.strip_prefix("event: ") {
-        Some(rest.trim().to_string())
-    } else {
-        None
-    }
+    line.trim().strip_prefix("event: ").map(|rest| rest.trim().to_string())
 }
 
 #[allow(dead_code)]
 pub fn parse_data_line(line: &str) -> Option<String> {
-    let line = line.trim();
-    if let Some(rest) = line.strip_prefix("data: ") {
-        Some(rest.trim().to_string())
-    } else {
-        None
-    }
+    line.trim().strip_prefix("data: ").map(|rest| rest.trim().to_string())
 }
 
 #[allow(dead_code)]
@@ -83,7 +73,7 @@ async fn connect_and_listen(app: &AppHandle, client: &CamClient) -> CamResult<()
     use futures_util::StreamExt;
     let mut reader = tokio::io::BufReader::new(tokio::io::AsyncReadExt::chain(
         std::io::Cursor::new(Vec::new()),
-        tokio_util::io::StreamReader::new(stream.map(|r| r.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e)))),
+        tokio_util::io::StreamReader::new(stream.map(|r| r.map_err(std::io::Error::other))),
     ));
 
     let mut current_event = String::new();

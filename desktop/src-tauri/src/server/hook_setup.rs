@@ -67,6 +67,31 @@ pub fn setup_hooks(port: u16, token: &str) -> Result<(), String> {
             .as_array_mut()
             .ok_or("Invalid event hooks format")?;
 
+        // Clean up non-marked CAM hooks (duplicates from previous versions or manual additions)
+        event_hooks.retain(|h| {
+            let has_marker = h
+                .get("hooks")
+                .and_then(|v| v.as_array())
+                .map(|arr| arr.iter().any(|hh| hh.get(CAM_MARKER).is_some()))
+                .unwrap_or(false);
+            if has_marker {
+                return true;
+            }
+            let is_old_cam = h
+                .get("hooks")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter().any(|hh| {
+                        hh.get("command")
+                            .and_then(|c| c.as_str())
+                            .map(|cmd| cmd.contains("/api/hook"))
+                            .unwrap_or(false)
+                    })
+                })
+                .unwrap_or(false);
+            !is_old_cam
+        });
+
         if !has_cam_hook(event_hooks) {
             let hook_entry = serde_json::json!({
                 "hooks": [{

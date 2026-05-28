@@ -39,9 +39,9 @@ async function waitForTauri(maxWait = 10000): Promise<boolean> {
 waitForTauri().then(ready => {
   if (!ready) {
     document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:center;height:100vh;flex-direction:column;gap:16px;font-family:system-ui">
-        <h1 style="color:#ef4444">CAM Desktop</h1>
-        <p style="color:#999">Tauri runtime not available. Run with: npm run tauri dev</p>
+      <div class="error-fallback">
+        <h1>CAM Desktop</h1>
+        <p>Tauri runtime not available. Run with: npm run tauri dev</p>
       </div>
     `;
     return;

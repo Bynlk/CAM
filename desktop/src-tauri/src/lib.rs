@@ -91,9 +91,9 @@ pub fn run() {
                 match server::app::start_server(initial_port, server_state.clone()).await {
                     Ok((port, tx)) => {
                         tracing::info!("Embedded HTTP server started on port {}", port);
-                        *server_state_handle.lock().unwrap() = Some(server_state);
-                        *server_port_handle.lock().unwrap() = port;
-                        *shutdown_handle.lock().unwrap() = Some(tx);
+                        *server_state_handle.lock().expect("server_state mutex poisoned") = Some(server_state);
+                        *server_port_handle.lock().expect("server_port mutex poisoned") = port;
+                        *shutdown_handle.lock().expect("shutdown mutex poisoned") = Some(tx);
 
                         // Write port to ~/.cam/port for hooks to use
                         let mut port_path = dirs::home_dir().unwrap_or_default();
@@ -111,10 +111,12 @@ pub fn run() {
                             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
                             let detected = server::detect::detect_running_claude_processes().await;
                             if !detected.is_empty() {
-                                let db = db_for_scan.lock().unwrap();
+                                let db = db_for_scan.lock().expect("db_for_scan mutex poisoned");
                                 if let Some(conn) = db.as_ref() {
                                     let agents = server::agent::register_detected_agents(conn, &detected);
-                                    tracing::info!("Detected {} running Claude Code process(es)", agents.len());
+                                    if !agents.is_empty() {
+                                        tracing::info!("Detected {} running Claude Code process(es)", agents.len());
+                                    }
                                 }
                             }
                         });
@@ -128,7 +130,7 @@ pub fn run() {
 
                                 // Heartbeat check (lock scope)
                                 {
-                                    let db = db_for_hb.lock().unwrap();
+                                    let db = db_for_hb.lock().expect("db_for_hb mutex poisoned");
                                     if let Some(conn) = db.as_ref() {
                                         let count = server::agent::check_heartbeats(conn);
                                         if count > 0 {
@@ -137,13 +139,13 @@ pub fn run() {
                                     }
                                 }
 
-                                // Rescan processes every 30s (6 ticks)
+                                // Rescan processes every 20s (4 ticks) — must be < 30s heartbeat timeout
                                 scan_tick += 1;
-                                if scan_tick >= 6 {
+                                if scan_tick >= 4 {
                                     scan_tick = 0;
                                     let detected = server::detect::detect_running_claude_processes().await;
                                     if !detected.is_empty() {
-                                        let db = db_for_hb.lock().unwrap();
+                                        let db = db_for_hb.lock().expect("db_for_hb mutex poisoned");
                                         if let Some(conn) = db.as_ref() {
                                             let new_agents = server::agent::register_detected_agents(conn, &detected);
                                             if !new_agents.is_empty() {
@@ -160,7 +162,7 @@ pub fn run() {
                             let mut interval = tokio::time::interval(std::time::Duration::from_secs(3600));
                             loop {
                                 interval.tick().await;
-                                let db = db_for_cleanup.lock().unwrap();
+                                let db = db_for_cleanup.lock().expect("db_for_cleanup mutex poisoned");
                                 if let Some(conn) = db.as_ref() {
                                     let count = server::agent::cleanup_old_messages(conn);
                                     if count > 0 {

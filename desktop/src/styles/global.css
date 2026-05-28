@@ -106,3 +106,22 @@ a {
 .status-dot[data-status="ERROR"] {
   background: var(--status-error);
 }
+
+/* Error fallback (Tauri not available) */
+.error-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  flex-direction: column;
+  gap: 16px;
+  font-family: system-ui;
+}
+
+.error-fallback h1 {
+  color: var(--danger);
+}
+
+.error-fallback p {
+  color: var(--text-tertiary);
+}

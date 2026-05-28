@@ -69,7 +69,7 @@ pub async fn get_agents(
     let limit = q.limit.unwrap_or(20);
     let offset = q.offset.unwrap_or(0);
     super::agent::get_agents(conn, q.status.as_deref(), limit, offset)
-        .map(|result| Json(result))
+        .map(Json)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
@@ -100,7 +100,7 @@ pub async fn get_messages(
     let conn = db.as_ref().ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
     let limit = q.limit.unwrap_or(50);
     super::agent::get_messages(conn, &id, q.before, limit)
-        .map(|result| Json(result))
+        .map(Json)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 

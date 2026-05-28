@@ -220,26 +220,40 @@ pub fn register_detected_agents(
     detected: &[super::detect::DetectedProcess],
 ) -> Vec<AgentWithStats> {
     let mut created = Vec::new();
+    let active_pids: std::collections::HashSet<u32> =
+        detected.iter().map(|p| p.pid).collect();
+
     for proc in detected {
         let agent_id = format!("detected-{}", proc.pid);
 
-        // Check if agent already exists
-        if get_agent(conn, &agent_id).is_some() {
+        // Check if agent already exists — refresh heartbeat to keep it alive
+        if let Some(existing) = get_agent(conn, &agent_id) {
+            let _ = heartbeat(conn, &agent_id);
+            // If it was ERROR (stale), revive it to RUNNING
+            if existing.status == AgentStatusEnum::Error {
+                let _ = conn.execute(
+                    "UPDATE agents SET status = 'RUNNING', updated_at = ?1 WHERE id = ?2",
+                    params![now_ms(), agent_id],
+                );
+                tracing::info!("Revived stale detected agent: {} (PID {})", existing.name, proc.pid);
+            }
             continue;
         }
 
-        // Derive a human-readable name from cwd
-        let name = proc
-            .cwd
-            .as_deref()
+        // Filter invalid cwd paths (empty, Windows device paths like \\.\pipe\, etc.)
+        let project_path = proc.cwd.as_deref().filter(|cwd| {
+            !cwd.is_empty() && !cwd.starts_with("\\\\.\\") && !cwd.starts_with("\\\\?\\")
+        });
+
+        // Derive a human-readable name from valid cwd path
+        let name = project_path
             .and_then(|cwd| {
                 std::path::Path::new(cwd)
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
             })
+            .filter(|n| !n.is_empty() && n != "bin")
             .unwrap_or_else(|| format!("Claude Code (PID {})", proc.pid));
-
-        let project_path = proc.cwd.as_deref();
 
         match register_agent(conn, &agent_id, &name, project_path) {
             Ok(_) => {
@@ -258,7 +272,34 @@ pub fn register_detected_agents(
             }
         }
     }
+
+    // Clean up detected agents whose PIDs are no longer running
+    cleanup_stale_detected(conn, &active_pids);
+
     created
+}
+
+/// Remove detected agents whose PIDs are no longer active.
+fn cleanup_stale_detected(conn: &Connection, active_pids: &std::collections::HashSet<u32>) {
+    let mut stmt = match conn.prepare("SELECT id FROM agents WHERE id LIKE 'detected-%'") {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+    let stale_ids: Vec<String> = stmt
+        .query_map([], |row| row.get(0))
+        .map(|iter| iter.filter_map(|r| r.ok()).collect())
+        .unwrap_or_default();
+
+    for id in stale_ids {
+        if let Some(pid_str) = id.strip_prefix("detected-") {
+            if let Ok(pid) = pid_str.parse::<u32>() {
+                if !active_pids.contains(&pid) {
+                    let _ = conn.execute("DELETE FROM agents WHERE id = ?1", params![id]);
+                    tracing::info!("Cleaned up stale detected agent: {} (PID no longer running)", id);
+                }
+            }
+        }
+    }
 }
 
 pub fn get_agent(conn: &Connection, id: &str) -> Option<AgentWithStats> {
@@ -279,36 +320,34 @@ pub fn get_agents(
     limit: i64,
     offset: i64,
 ) -> Result<AgentListResult, String> {
-    let (where_clause, count_sql, list_sql) = if let Some(s) = status {
-        (
-            format!(" WHERE status = '{}' ", s),
-            format!("SELECT COUNT(*) FROM agents WHERE status = '{}'", s),
-            format!(
+    let (count_sql, list_sql, params): (&str, &str, Vec<Box<dyn rusqlite::types::ToSql>>) =
+        if let Some(s) = status {
+            (
+                "SELECT COUNT(*) FROM agents WHERE status = ?1",
                 "SELECT id, name, status, project_path, last_heartbeat, created_at, updated_at
-                 FROM agents WHERE status = '{}' ORDER BY updated_at DESC LIMIT {} OFFSET {}",
-                s, limit, offset
-            ),
-        )
-    } else {
-        (
-            String::new(),
-            "SELECT COUNT(*) FROM agents".to_string(),
-            format!(
+                 FROM agents WHERE status = ?1 ORDER BY updated_at DESC LIMIT ?2 OFFSET ?3",
+                vec![
+                    Box::new(s.to_string()),
+                    Box::new(limit),
+                    Box::new(offset),
+                ],
+            )
+        } else {
+            (
+                "SELECT COUNT(*) FROM agents",
                 "SELECT id, name, status, project_path, last_heartbeat, created_at, updated_at
-                 FROM agents ORDER BY updated_at DESC LIMIT {} OFFSET {}",
-                limit, offset
-            ),
-        )
-    };
-    let _ = where_clause;
+                 FROM agents ORDER BY updated_at DESC LIMIT ?1 OFFSET ?2",
+                vec![Box::new(limit), Box::new(offset)],
+            )
+        };
 
     let total: i64 = conn
-        .query_row(&count_sql, [], |r| r.get(0))
+        .query_row(count_sql, rusqlite::params_from_iter(&params), |r| r.get(0))
         .unwrap_or(0);
 
-    let mut stmt = conn.prepare(&list_sql).map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare(list_sql).map_err(|e| e.to_string())?;
     let rows: Vec<AgentRow> = stmt
-        .query_map([], read_agent_row)
+        .query_map(rusqlite::params_from_iter(&params), read_agent_row)
         .map_err(|e| e.to_string())?
         .filter_map(|r| r.ok())
         .collect();
@@ -362,6 +401,7 @@ pub fn heartbeat(conn: &Connection, agent_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn add_message(
     conn: &Connection,
     agent_id: &str,

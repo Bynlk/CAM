@@ -54,7 +54,7 @@ export function createSettings(): HTMLElement {
         <div class="settings-qr-hint">使用 CAM Android 扫码连接</div>
       </div>
       <details>
-        <summary class="settings-item" style="cursor:pointer">
+        <summary class="settings-item settings-summary">
           <div class="settings-item-label">手动连接信息</div>
         </summary>
         <div class="settings-connection-info" id="connection-info">加载中...</div>
@@ -88,7 +88,7 @@ export function createSettings(): HTMLElement {
   const toggle = container.querySelector('#notification-toggle') as HTMLInputElement;
   api.loadSettings().then(settings => {
     toggle.checked = settings.notificationsEnabled !== false;
-  });
+  }).catch(() => {});
 
   toggle.addEventListener('change', async () => {
     try {

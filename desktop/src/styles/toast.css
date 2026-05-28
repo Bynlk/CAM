@@ -90,3 +90,14 @@
     opacity: 1;
   }
 }
+
+@media (max-width: 768px) {
+  .toast-container {
+    right: var(--space-sm);
+    left: var(--space-sm);
+  }
+
+  .toast {
+    max-width: 100%;
+  }
+}

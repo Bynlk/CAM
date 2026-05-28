@@ -90,7 +90,7 @@
   height: 18px;
   left: 3px;
   bottom: 3px;
-  background: white;
+  background: var(--text-inverse, white);
   border-radius: 50%;
   transition: transform var(--transition-fast);
   box-shadow: var(--shadow-xs);
@@ -141,7 +141,7 @@
 
 .settings-qr canvas {
   border-radius: var(--radius-sm);
-  border: 4px solid white;
+  border: 4px solid var(--text-inverse, white);
   box-shadow: var(--shadow-sm);
 }
 
@@ -183,6 +183,16 @@
 
 .settings-back:hover {
   color: var(--text-primary);
+}
+
+.settings-summary {
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .settings {
+    padding: var(--space-md);
+  }
 }
 
 .settings-back svg {

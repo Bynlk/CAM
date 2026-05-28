@@ -41,20 +41,25 @@ export function createMessageList(agentId: string): HTMLElement {
   container.addEventListener('scroll', async () => {
     if (container.scrollTop < 50 && !loadingMore) {
       loadingMore = true;
-      const firstMsg = container.querySelector('[data-timestamp]') as HTMLElement;
-      const before = firstMsg?.dataset.timestamp;
-      if (before) {
-        const older = await api.getMessages(agentId, Number(before));
-        if (older.length > 0) {
-          const prevHeight = container.scrollHeight;
-          for (const msg of older.reverse()) {
-            const el = createMessageElement(msg);
-            container.insertBefore(el, container.firstChild);
+      try {
+        const firstMsg = container.querySelector('[data-timestamp]') as HTMLElement;
+        const before = firstMsg?.dataset.timestamp;
+        if (before) {
+          const older = await api.getMessages(agentId, Number(before));
+          if (older.length > 0) {
+            const prevHeight = container.scrollHeight;
+            for (const msg of older.reverse()) {
+              const el = createMessageElement(msg);
+              container.insertBefore(el, container.firstChild);
+            }
+            container.scrollTop = container.scrollHeight - prevHeight;
           }
-          container.scrollTop = container.scrollHeight - prevHeight;
         }
+      } catch {
+        // Failed to load older messages — will retry on next scroll
+      } finally {
+        loadingMore = false;
       }
-      loadingMore = false;
     }
   });
 

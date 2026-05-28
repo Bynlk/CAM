@@ -5,22 +5,30 @@ import type { Agent, Message, ConnectionStatus, Settings } from './types';
 let _baseUrl = 'http://localhost:3900';
 let _token = '';
 
-/** Initialize connection to embedded server */
+/** Get current base URL (for SSE etc.) */
+export function getBaseUrl(): string {
+  return _baseUrl;
+}
+
+/** Initialize connection to embedded server. Retries if server isn't ready yet. */
 export async function initServerConnection(): Promise<{ port: number; token: string }> {
-  try {
-    const resp = await fetch('http://localhost:3900/api/config');
-    const config = await resp.json();
-    _baseUrl = `http://localhost:${config.port}`;
-    _token = config.token;
-    return { port: config.port, token: config.token };
-  } catch {
-    // Try reading port from file via Tauri command
-    const status = await invoke<ConnectionStatus>('get_connection_status');
-    if (status.serverUrl) {
-      _baseUrl = status.serverUrl;
+  // Retry up to 10 times (5s total) — server may not be ready when frontend loads
+  for (let i = 0; i < 10; i++) {
+    try {
+      const resp = await fetch('http://localhost:3900/api/config');
+      if (resp.ok) {
+        const config = await resp.json();
+        _baseUrl = `http://localhost:${config.port}`;
+        _token = config.token;
+        return { port: config.port, token: config.token };
+      }
+    } catch {
+      // Server not ready yet
     }
-    return { port: 3900, token: '' };
+    await new Promise(r => setTimeout(r, 500));
   }
+  // Final fallback
+  return { port: 3900, token: '' };
 }
 
 function authHeaders(): Record<string, string> {

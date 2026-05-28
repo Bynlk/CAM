@@ -15,8 +15,6 @@ struct WmiProcess {
     name: String,
     #[serde(rename = "CommandLine")]
     command_line: Option<String>,
-    #[serde(rename = "ExecutablePath")]
-    executable_path: Option<String>,
 }
 
 /// Detect running Claude Code processes.
@@ -37,11 +35,18 @@ pub async fn detect_running_claude_processes() -> Vec<DetectedProcess> {
 async fn detect_windows() -> Vec<DetectedProcess> {
     use tokio::process::Command;
 
+    // Use PowerShell to get process info via CIM, parse CWD from command line args.
     let script = r#"Get-CimInstance Win32_Process | Where-Object {
   $_.Name -eq 'claude.exe' -or
   $_.Name -eq 'claude' -or
   ($_.Name -eq 'node.exe' -and $_.CommandLine -like '*claude-code*')
-} | Select-Object ProcessId, Name, CommandLine, ExecutablePath | ConvertTo-Json -Compress"#;
+} | ForEach-Object {
+  [PSCustomObject]@{
+    ProcessId = $_.ProcessId
+    Name = $_.Name
+    CommandLine = $_.CommandLine
+  }
+} | ConvertTo-Json -Compress"#;
 
     let output = match Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
@@ -57,20 +62,37 @@ async fn detect_windows() -> Vec<DetectedProcess> {
     };
 
     if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        tracing::warn!("Process detection failed: {}", stderr);
         return Vec::new();
     }
 
-    // PowerShell may output UTF-16 LE; try UTF-8 first, then UTF-16
-    let stdout = String::from_utf8(output.stdout.clone())
-        .unwrap_or_else(|_| {
-            let u16_slice: Vec<u16> = output.stdout
+    // PowerShell on Windows typically outputs UTF-16 LE to pipes.
+    // Detect encoding from raw bytes.
+    let raw = &output.stdout;
+    let stdout = if raw.len() >= 2 && raw[0] == 0xFF && raw[1] == 0xFE {
+        // UTF-16 LE with BOM
+        let u16_slice: Vec<u16> = raw[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&u16_slice)
+    } else if raw.len() >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF {
+        // UTF-8 with BOM
+        String::from_utf8_lossy(&raw[3..]).to_string()
+    } else if raw.len() >= 4 && raw.len() % 2 == 0 {
+        // Likely UTF-16 LE without BOM (PowerShell pipe default)
+        let first_char = u16::from_le_bytes([raw[0], raw[1]]);
+        if first_char < 256 {
+            let u16_slice: Vec<u16> = raw
                 .chunks_exact(2)
                 .map(|c| u16::from_le_bytes([c[0], c[1]]))
                 .collect();
             String::from_utf16_lossy(&u16_slice)
-        });
+        } else {
+            String::from_utf8_lossy(raw).to_string()
+        }
+    } else {
+        String::from_utf8_lossy(raw).to_string()
+    };
 
     let stdout = stdout.trim();
     if stdout.is_empty() {
@@ -88,19 +110,24 @@ async fn detect_windows() -> Vec<DetectedProcess> {
         return Vec::new();
     };
 
-    processes
+    let result: Vec<DetectedProcess> = processes
         .into_iter()
         .filter(|p| p.process_id != 0)
-        .map(|p| DetectedProcess {
-            pid: p.process_id as u32,
-            name: p.name.clone(),
-            cwd: p
-                .executable_path
+        .map(|p| {
+            // Try to extract CWD from command line args (first non-flag path)
+            let cwd = p
+                .command_line
                 .as_deref()
-                .and_then(extract_cwd_from_path)
-                .or_else(|| p.command_line.as_deref().and_then(extract_cwd_from_cmdline)),
+                .and_then(extract_cwd_from_cmdline);
+            DetectedProcess {
+                pid: p.process_id as u32,
+                name: p.name.clone(),
+                cwd,
+            }
         })
-        .collect()
+        .collect();
+
+    result
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -155,20 +182,17 @@ async fn read_proc_comm(pid: u32) -> Option<String> {
         .map(|s| s.trim().to_string())
 }
 
-/// Extract CWD from an executable path (parent directory).
-fn extract_cwd_from_path(path: &str) -> Option<String> {
-    let p = std::path::Path::new(path);
-    p.parent().map(|d| d.to_string_lossy().to_string())
-}
-
-/// Extract CWD from a command line by finding the first arg that looks like a path.
+/// Extract CWD from a command line by finding the first arg that looks like a directory path.
 fn extract_cwd_from_cmdline(cmdline: &str) -> Option<String> {
-    // Skip the executable itself, look for the first argument that's a directory path
     let parts: Vec<&str> = cmdline.split_whitespace().collect();
     for part in parts.iter().skip(1) {
         let clean = part.trim_matches('"');
         // Skip flags
         if clean.starts_with('-') {
+            continue;
+        }
+        // Skip Windows device paths (\\.\pipe\, \\?\, etc.)
+        if clean.starts_with("\\\\.\\") || clean.starts_with("\\\\?\\") {
             continue;
         }
         // Check if it looks like a directory path
@@ -196,28 +220,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_extract_cwd_from_path() {
-        assert_eq!(
-            extract_cwd_from_path(r"C:\Users\me\.npm-global\node_modules\@anthropic-ai\claude-code\cli.js"),
-            Some(r"C:\Users\me\.npm-global\node_modules\@anthropic-ai\claude-code".to_string())
-        );
-    }
-
-    #[test]
     fn test_extract_cwd_from_cmdline_flags() {
         let cmdline = r#""C:\Program Files\node.exe" --some-flag "C:\Users\me\project""#;
-        // This won't return anything because C:\Users\me\project doesn't exist in test env
-        // but the logic path is tested
         let _ = extract_cwd_from_cmdline(cmdline);
     }
 
     #[test]
-    fn test_extract_cwd_from_cmdline_skip_flags() {
-        let cmdline = r#"node.exe --verbose --cwd "C:\some\path""#;
+    fn test_extract_cwd_from_cmdline_skip_device_paths() {
+        let cmdline = r#"claude.exe --bg-pty-host \\.\pipe\cc-daemon-abc --session-id abc"#;
         let result = extract_cwd_from_cmdline(cmdline);
-        // --cwd is a flag so it's skipped; "C:\some\path" is the next non-flag arg
-        // Since C:\some\path probably doesn't exist in test, result is None
-        // The important thing is it doesn't panic
-        let _ = result;
+        assert_eq!(result, None);
     }
 }

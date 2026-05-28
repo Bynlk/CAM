@@ -16,6 +16,7 @@ fn db_path() -> PathBuf {
 pub fn init_db() -> CamResult<Connection> {
     let path = db_path();
     let conn = Connection::open(&path)?;
+    conn.execute_batch("PRAGMA journal_mode=WAL;")?;
     init_schema(&conn)?;
     Ok(conn)
 }

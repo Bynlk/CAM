@@ -140,7 +140,18 @@ pub fn parse_hook_event(
             "ERROR" => agent::AgentStatusEnum::Error,
             _ => agent::AgentStatusEnum::Running,
         };
-        let _ = agent::update_status(conn, agent_id, new_status);
+        if let Err(e) = agent::update_status(conn, agent_id, new_status.clone()) {
+            // COMPLETED only allows transition to IDLE; auto-reset before going to RUNNING
+            if new_status == agent::AgentStatusEnum::Running {
+                if let Err(reset_err) = agent::update_status(conn, agent_id, agent::AgentStatusEnum::Idle) {
+                    tracing::warn!("Failed to reset agent {} to IDLE: {}", agent_id, reset_err);
+                } else if let Err(retry_err) = agent::update_status(conn, agent_id, new_status) {
+                    tracing::warn!("Failed to transition agent {} to RUNNING after reset: {}", agent_id, retry_err);
+                }
+            } else {
+                tracing::warn!("Status transition failed for agent {}: {}", agent_id, e);
+            }
+        }
     }
 
     // Store message
@@ -172,18 +183,24 @@ pub fn parse_hook_event(
         agent_id: Some(agent_id.to_string()),
     });
 
-    // Broadcast agent update
+    // Broadcast agent update (full agent data for frontend)
     let updated_agent = agent::get_agent(conn, agent_id);
     if let Some(a) = updated_agent {
         let _ = state.broadcaster.send(super::SseEvent {
             event: "agent_update".to_string(),
             data: serde_json::json!({
+                "id": agent_id,
                 "agentId": agent_id,
                 "status": a.status,
                 "name": a.name,
+                "projectPath": a.project_path,
+                "lastHeartbeat": a.last_heartbeat,
+                "createdAt": a.created_at,
+                "updatedAt": a.updated_at,
                 "currentTool": a.current_tool,
                 "messageCount": a.message_count,
-                "timestamp": chrono::Utc::now().timestamp_millis(),
+                "runningSince": a.running_since,
+                "lastMessage": a.last_message,
             }),
             agent_id: None, // broadcast to all
         });

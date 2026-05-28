@@ -35,6 +35,6 @@ pub fn load_window_state() -> Option<WindowState> {
 #[allow(dead_code)]
 pub fn save_window_state(state: &WindowState) -> Result<(), std::io::Error> {
     let path = state_path();
-    let data = serde_json::to_string_pretty(state).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+    let data = serde_json::to_string_pretty(state).map_err(std::io::Error::other)?;
     fs::write(path, data)
 }

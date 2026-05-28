@@ -1,5 +1,27 @@
 # CAM Architecture
 
+## Deployment Modes
+
+CAM supports two deployment modes with a unified server codebase:
+
+### Mode A: LAN (default)
+```
+┌─────────────────┐      ┌──────────────────────────┐      ┌─────────────────┐
+│  Claude Code    │      │  Node.js Relay Service   │      │  Android/Desktop │
+│  CLI Agents     │─────▶│  localhost:3000           │─────▶│  192.168.x.x    │
+│  (Hook Events)  │ HTTP │  SQLite + SSE + FCM      │ SSE  │  LAN WiFi       │
+└─────────────────┘      └──────────────────────────┘      └─────────────────┘
+```
+
+### Mode B: Remote Server
+```
+┌─────────────────┐      ┌──────────────────────────┐      ┌─────────────────┐
+│  Claude Code    │      │  Cloud Server            │      │  Android/Desktop │
+│  CLI Agents     │─────▶│  cam.yourdomain.com      │─────▶│  Any Network    │
+│  (Hook Events)  │ HTTPS│  Nginx + Node.js + SSL   │ SSE  │  4G/WiFi        │
+└─────────────────┘      └──────────────────────────┘      └─────────────────┘
+```
+
 ## System Overview
 
 ```
@@ -9,6 +31,15 @@
 │  (Hook Events)  │ HTTP │  SQLite Persistence      │ SSE  │  Room + Hilt    │
 │                 │◀─────│  Agent State Machine     │◀─────│  Dashboard/Mon  │
 └─────────────────┘      └──────────────────────────┘      └─────────────────┘
+                                      │
+                                      │ SSE + REST
+                                      ▼
+                             ┌─────────────────┐
+                             │  Desktop App    │
+                             │  Tauri v2       │
+                             │  Rust + TS      │
+                             │  Dashboard/Mon  │
+                             └─────────────────┘
 ```
 
 ## Data Flow

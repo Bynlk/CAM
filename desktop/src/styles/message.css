@@ -50,7 +50,7 @@
 }
 
 .thinking-header:hover {
-  background: rgba(0, 0, 0, 0.03);
+  background: var(--surface-card-hover);
 }
 
 .thinking-header-icon {
@@ -179,7 +179,7 @@
   font-size: var(--text-xs);
   color: var(--text-secondary);
   padding: 1px var(--space-xs);
-  background: rgba(0, 0, 0, 0.05);
+  background: var(--bg-tertiary);
   border-radius: var(--radius-xs);
 }
 
@@ -206,7 +206,7 @@
 }
 
 .tool-card-copy:hover {
-  background: rgba(0, 0, 0, 0.08);
+  background: var(--surface-card-hover);
   color: var(--text-primary);
 }
 
@@ -225,7 +225,7 @@
   word-break: break-all;
   max-height: 400px;
   overflow-y: auto;
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .tool-card.expanded .tool-card-body {

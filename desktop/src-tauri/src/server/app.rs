@@ -1,5 +1,5 @@
 use axum::{
-    Router,
+    Extension, Router,
     middleware,
     routing::{get, post},
 };
@@ -24,15 +24,16 @@ pub fn build_router(state: ServerState) -> Router {
         // Protected routes
         .route("/api/agents/register", post(routes::register_agent))
         .route("/api/agents", get(routes::get_agents))
-        .route("/api/agents/{id}", get(routes::get_agent))
-        .route("/api/agents/{id}/messages", get(routes::get_messages))
-        .route("/api/agents/{id}/heartbeat", post(routes::heartbeat))
+        .route("/api/agents/:id", get(routes::get_agent))
+        .route("/api/agents/:id/messages", get(routes::get_messages))
+        .route("/api/agents/:id/heartbeat", post(routes::heartbeat))
         .route("/api/stream", get(routes::sse_stream))
         .route("/api/hook", post(routes::handle_hook))
         .route("/api/hooks/setup", post(routes::hooks_setup))
         .route("/api/hooks/cleanup", post(routes::hooks_cleanup))
         .route("/api/devices/register", post(routes::register_device))
         .layer(middleware::from_fn(auth_middleware))
+        .layer(Extension(state.token.clone()))
         .layer(cors)
         .with_state(state)
 }

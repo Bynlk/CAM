@@ -4,7 +4,7 @@ export function createThinkingBlock(): HTMLElement {
   const block = document.createElement('div');
   block.className = 'thinking-block';
   block.innerHTML = `
-    <div class="thinking-header">
+    <div class="thinking-header" role="button" tabindex="0" aria-expanded="false">
       <span class="thinking-header-icon">${brainIcon}</span>
       <span class="thinking-header-label">思考中...</span>
       <div class="thinking-dots">
@@ -15,9 +15,16 @@ export function createThinkingBlock(): HTMLElement {
     <div class="thinking-content"></div>
   `;
 
-  const header = block.querySelector('.thinking-header')!;
+  const header = block.querySelector<HTMLElement>('.thinking-header')!;
   header.addEventListener('click', () => {
     block.classList.toggle('expanded');
+    header.setAttribute('aria-expanded', block.classList.contains('expanded').toString());
+  });
+  header.addEventListener('keydown', (e) => {
+    if ((e as KeyboardEvent).key === 'Enter' || (e as KeyboardEvent).key === ' ') {
+      e.preventDefault();
+      header.click();
+    }
   });
 
   return block;

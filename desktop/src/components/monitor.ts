@@ -45,7 +45,7 @@ export function createMonitor(agentId: string): HTMLElement {
       window.location.hash = `#monitor/${id}`;
     });
     container.insertBefore(sidebar, main);
-  });
+  }).catch(() => {});
 
   container.appendChild(main);
 
@@ -79,7 +79,7 @@ export function createMonitor(agentId: string): HTMLElement {
         observer.observe(document.body, { childList: true, subtree: true });
       }
     }
-  });
+  }).catch(() => {});
 
   const handleNewMessage = (e: Event) => {
     const msg = (e as CustomEvent).detail as Message;
