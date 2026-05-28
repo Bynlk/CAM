@@ -11,6 +11,34 @@ pub mod discovery;
 pub mod commands;
 pub mod tray;
 pub mod window_state;
+pub mod server;
+
+fn read_or_create_token() -> String {
+    let mut path = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("."));
+    path.push(".cam");
+    std::fs::create_dir_all(&path).ok();
+    path.push("token");
+
+    if path.exists() {
+        if let Ok(token) = std::fs::read_to_string(&path) {
+            let token = token.trim().to_string();
+            if !token.is_empty() {
+                return token;
+            }
+        }
+    }
+
+    // Generate new token
+    use rand::Rng;
+    let token: String = rand::thread_rng()
+        .sample_iter(&rand::distributions::Alphanumeric)
+        .take(48)
+        .map(char::from)
+        .collect();
+    let _ = std::fs::write(&path, &token);
+    tracing::info!("Auto-generated token saved to {}", path.display());
+    token
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -21,22 +49,20 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_agents,
             commands::get_messages,
-            commands::connect_server,
-            commands::disconnect,
             commands::get_connection_status,
             commands::save_settings_cmd,
             commands::load_settings_cmd,
-            commands::start_discovery,
             commands::send_notification,
-            commands::setup_hooks,
-            commands::cleanup_hooks,
         ])
         .setup(|app| {
             tray::setup_tray(app)?;
-            let state = app.state::<state::AppState>();
+
+            let app_state = app.state::<state::AppState>();
+
+            // Initialize database
             match db::init_db() {
                 Ok(conn) => {
-                    let mut db = state.db.lock().map_err(|e| e.to_string())?;
+                    let mut db = app_state.db.lock().map_err(|e| e.to_string())?;
                     *db = Some(conn);
                     tracing::info!("Database initialized");
                 }
@@ -44,22 +70,85 @@ pub fn run() {
                     tracing::error!("Failed to init database: {}", e);
                 }
             }
-            // Setup CAM hooks in Claude Code settings
-            tokio::spawn(async {
-                if let Err(e) = commands::setup_hooks().await {
-                    tracing::warn!("Hooks setup failed: {}", e);
+
+            // Read or create token
+            let token = read_or_create_token();
+            let initial_port = 3900u16;
+
+            // Start embedded HTTP server
+            let db_arc = app_state.db.clone();
+            let token_clone = token.clone();
+            let server_state_handle = app_state.server_state.clone();
+            let server_port_handle = app_state.server_port.clone();
+            let shutdown_handle = app_state.shutdown_tx.clone();
+            let db_for_hb = app_state.db.clone();
+            let db_for_cleanup = app_state.db.clone();
+
+            tauri::async_runtime::spawn(async move {
+                let server_state = server::ServerState::new(db_arc, token_clone.clone(), initial_port);
+
+                match server::app::start_server(initial_port, server_state.clone()).await {
+                    Ok((port, tx)) => {
+                        tracing::info!("Embedded HTTP server started on port {}", port);
+                        *server_state_handle.lock().unwrap() = Some(server_state);
+                        *server_port_handle.lock().unwrap() = port;
+                        *shutdown_handle.lock().unwrap() = Some(tx);
+
+                        // Write port to ~/.cam/port for hooks to use
+                        let mut port_path = dirs::home_dir().unwrap_or_default();
+                        port_path.push(".cam");
+                        port_path.push("port");
+                        let _ = std::fs::write(&port_path, port.to_string());
+
+                        // Setup Claude Code hooks
+                        if let Err(e) = server::hook_setup::setup_hooks(port, &token_clone) {
+                            tracing::warn!("Hooks setup failed: {}", e);
+                        }
+
+                        // Start heartbeat monitor (check every 5s)
+                        tokio::spawn(async move {
+                            let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
+                            loop {
+                                interval.tick().await;
+                                let db = db_for_hb.lock().unwrap();
+                                if let Some(conn) = db.as_ref() {
+                                    let count = server::agent::check_heartbeats(conn);
+                                    if count > 0 {
+                                        tracing::info!("Marked {} stale agents as ERROR", count);
+                                    }
+                                }
+                            }
+                        });
+
+                        // Start old message cleanup (every hour)
+                        tokio::spawn(async move {
+                            let mut interval = tokio::time::interval(std::time::Duration::from_secs(3600));
+                            loop {
+                                interval.tick().await;
+                                let db = db_for_cleanup.lock().unwrap();
+                                if let Some(conn) = db.as_ref() {
+                                    let count = server::agent::cleanup_old_messages(conn);
+                                    if count > 0 {
+                                        tracing::info!("Cleaned up {} old messages", count);
+                                    }
+                                }
+                            }
+                        });
+                    }
+                    Err(e) => {
+                        tracing::error!("Failed to start embedded HTTP server: {}", e);
+                    }
                 }
             });
+
             Ok(())
         })
         .on_window_event(|_window, event| {
             if let WindowEvent::CloseRequested { .. } = event {
-                tracing::info!("Window close requested, cleaning up hooks");
-                tokio::spawn(async {
-                    if let Err(e) = commands::cleanup_hooks().await {
-                        tracing::warn!("Hooks cleanup failed: {}", e);
-                    }
-                });
+                tracing::info!("Window close requested, cleaning up");
+                if let Err(e) = server::hook_setup::cleanup_hooks() {
+                    tracing::warn!("Hooks cleanup failed: {}", e);
+                }
             }
         })
         .run(tauri::generate_context!())
