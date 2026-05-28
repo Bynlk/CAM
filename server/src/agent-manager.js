@@ -14,6 +14,43 @@ function toCamelCase(obj) {
   };
 }
 
+function enrichAgent(agent) {
+  if (!agent) return agent;
+  const db = getDb();
+
+  const lastMsg = db.prepare(
+    'SELECT content, tool_name, event_type FROM messages WHERE agent_id = ? ORDER BY timestamp DESC LIMIT 1'
+  ).get(agent.id);
+
+  const { count: messageCount } = db.prepare(
+    'SELECT COUNT(*) as count FROM messages WHERE agent_id = ?'
+  ).get(agent.id);
+
+  const currentTool = db.prepare(
+    "SELECT tool_name FROM messages WHERE agent_id = ? AND event_type = 'tool_use' ORDER BY timestamp DESC LIMIT 1"
+  ).get(agent.id);
+
+  const runningSince = agent.status === 'RUNNING' ? agent.updatedAt : null;
+
+  return {
+    ...agent,
+    lastMessage: lastMsg ? {
+      content: lastMsg.content?.slice(0, 80) || null,
+      toolName: lastMsg.tool_name,
+      eventType: lastMsg.event_type,
+    } : null,
+    messageCount,
+    currentTool: currentTool?.tool_name || null,
+    runningSince,
+  };
+}
+
+function getMessageCount(agentId) {
+  const db = getDb();
+  const { count } = db.prepare('SELECT COUNT(*) as count FROM messages WHERE agent_id = ?').get(agentId);
+  return count;
+}
+
 function msgToCamelCase(obj) {
   if (!obj) return obj;
   return {
@@ -62,7 +99,7 @@ function registerAgent(id, name, projectPath) {
 function getAgent(id) {
   const db = getDb();
   const row = db.prepare('SELECT * FROM agents WHERE id = ?').get(id);
-  return toCamelCase(row);
+  return enrichAgent(toCamelCase(row));
 }
 
 function getAgents(status, limit = 20, offset = 0) {
@@ -79,7 +116,7 @@ function getAgents(status, limit = 20, offset = 0) {
 
   query += ' ORDER BY updated_at DESC LIMIT ? OFFSET ?';
 
-  const agents = db.prepare(query).all(...params, limit, offset).map(toCamelCase);
+  const agents = db.prepare(query).all(...params, limit, offset).map(a => enrichAgent(toCamelCase(a)));
   const { total } = db.prepare(countQuery).get(...params);
 
   return { agents, total };
@@ -182,6 +219,7 @@ module.exports = {
   checkHeartbeats,
   startHeartbeatMonitor,
   stopHeartbeatMonitor,
+  getMessageCount,
   HEARTBEAT_TIMEOUT_MS,
   VALID_STATES,
 };

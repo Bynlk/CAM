@@ -1,5 +1,5 @@
 const { broadcast } = require('./sse-server');
-const { addMessage, getAgent, updateStatus, heartbeat } = require('./agent-manager');
+const { addMessage, getAgent, updateStatus, heartbeat, getMessageCount } = require('./agent-manager');
 const { truncate } = require('./utils/truncate');
 const { sendPush } = require('./fcm-service');
 
@@ -108,6 +108,8 @@ function parseHookEvent(body) {
     agentId,
     status: updatedAgent.status,
     name: updatedAgent.name,
+    currentTool: updatedAgent.currentTool || null,
+    messageCount: getMessageCount(agentId),
     timestamp: Date.now(),
   });
 
