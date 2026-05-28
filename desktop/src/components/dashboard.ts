@@ -63,7 +63,9 @@ export function createDashboard(): HTMLElement {
       grid.appendChild(createEmptyState(
         inboxIcon,
         '暂无 Agent',
-        currentFilter === 'all' ? '等待 Agent 连接...' : '没有匹配的 Agent'
+        currentFilter === 'all' ? '等待 Agent 连接...' : '没有匹配的 Agent',
+        currentFilter === 'all' ? '了解如何配置' : undefined,
+        currentFilter === 'all' ? () => window.open('https://github.com/cam/cam#quick-start', '_blank') : undefined
       ));
       return;
     }
