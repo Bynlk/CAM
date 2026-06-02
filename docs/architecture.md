@@ -1,79 +1,87 @@
-# CAM Architecture
+# CAM 架构
 
-## Deployment Modes
+## 部署模式
 
-CAM supports two deployment modes with a unified server codebase:
+CAM 支持两种部署模式，使用统一的服务端代码：
 
-### Mode A: LAN (default)
+### 模式 A：局域网（默认）
 ```
 ┌─────────────────┐      ┌──────────────────────────┐      ┌─────────────────┐
-│  Claude Code    │      │  Node.js Relay Service   │      │  Android/Desktop │
-│  CLI Agents     │─────▶│  localhost:3000           │─────▶│  192.168.x.x    │
-│  (Hook Events)  │ HTTP │  SQLite + SSE + FCM      │ SSE  │  LAN WiFi       │
+│  Claude Code    │      │  Node.js 中继服务         │      │  Android/桌面端  │
+│  CLI Agent      │─────▶│  localhost:3000           │─────▶│  192.168.x.x    │
+│  (Hook 事件)    │ HTTP │  SQLite + SSE + FCM       │ SSE  │  局域网 WiFi    │
 └─────────────────┘      └──────────────────────────┘      └─────────────────┘
 ```
 
-### Mode B: Remote Server
+### 模式 B：远程服务器
 ```
 ┌─────────────────┐      ┌──────────────────────────┐      ┌─────────────────┐
-│  Claude Code    │      │  Cloud Server            │      │  Android/Desktop │
-│  CLI Agents     │─────▶│  cam.yourdomain.com      │─────▶│  Any Network    │
-│  (Hook Events)  │ HTTPS│  Nginx + Node.js + SSL   │ SSE  │  4G/WiFi        │
+│  Claude Code    │      │  云服务器                 │      │  Android/桌面端  │
+│  CLI Agent      │─────▶│  cam.yourdomain.com      │─────▶│  任意网络        │
+│  (Hook 事件)    │ HTTPS│  Nginx + Node.js + SSL   │ SSE  │  4G/WiFi        │
 └─────────────────┘      └──────────────────────────┘      └─────────────────┘
 ```
 
-## System Overview
+## 系统概览
 
 ```
 ┌─────────────────┐      ┌──────────────────────────┐      ┌─────────────────┐
-│  Claude Code    │      │  Node.js Relay Service   │      │  Android App    │
-│  CLI Agents     │─────▶│  Express + SSE + FCM     │─────▶│  Kotlin Compose  │
-│  (Hook Events)  │ HTTP │  SQLite Persistence      │ SSE  │  Room + Hilt    │
-│                 │◀─────│  Agent State Machine     │◀─────│  Dashboard/Mon  │
+│  Claude Code    │      │  Node.js 中继服务         │      │  Android 应用   │
+│  CLI Agent      │─────▶│  Express + SSE + FCM     │─────▶│  Kotlin Compose  │
+│  (Hook 事件)    │ HTTP │  SQLite 持久化            │ SSE  │  Room + Hilt    │
+│                 │◀─────│  Agent 状态机             │◀─────│  仪表盘/监控    │
 └─────────────────┘      └──────────────────────────┘      └─────────────────┘
                                       │
                                       │ SSE + REST
                                       ▼
                              ┌─────────────────┐
-                             │  Desktop App    │
+                             │  桌面应用        │
                              │  Tauri v2       │
                              │  Rust + TS      │
-                             │  Dashboard/Mon  │
+                             │  仪表盘/监控    │
                              └─────────────────┘
 ```
 
-## Data Flow
+## 数据流
 
-1. **Hook Events**: Claude Code triggers hooks (PreToolUse, PostToolUse, Stop) → POST /api/hook
-2. **State Management**: Agent Manager updates agent state (IDLE→RUNNING→COMPLETED/ERROR)
-3. **SSE Broadcast**: Events pushed to all connected SSE clients
-4. **FCM Push**: On complete/error, push notification sent via Firebase
-5. **Android Display**: Dashboard shows agent cards, Monitor shows message stream
+1. **Hook 事件**：Claude Code 触发 Hook（PreToolUse、PostToolUse、Stop）→ POST /api/hook
+2. **状态管理**：Agent Manager 更新 Agent 状态（IDLE→RUNNING→COMPLETED/ERROR）
+3. **SSE 广播**：事件推送到所有已连接的 SSE 客户端
+4. **FCM 推送**：完成/出错时，通过 Firebase 发送推送通知
+5. **Android 展示**：仪表盘显示 Agent 卡片，监控页显示消息流
 
-## Agent State Machine
+## Agent 状态机
+
+> 详细规范见 `docs/STATE_MACHINE.md`（唯一规范源）
 
 ```
-IDLE ──▶ RUNNING ──▶ COMPLETED
-  │         │            │
-  │         ▼            ▼
-  │      RETRYING     IDLE
-  │         │
-  ▼         ▼
-ERROR ◀─────┘
+IDLE ──▶ RUNNING ──▶ COMPLETED ──▶ IDLE
+  ▲         │   │        (手动重置)
+  │         │   ▼
+  │         │ RETRYING ──▶ RUNNING / ERROR
+  │         ▼
+  └──── ERROR ◀──────────────────────┘
+        (可恢复: ERROR → IDLE / RUNNING)
 ```
 
-## Key Components
+**关键规则**：
+- `ERROR` 不是终态，允许恢复到 `IDLE` 或 `RUNNING`
+- `COMPLETED` 只能手动重置到 `IDLE`
+- 心跳超时（30s）强制 `RUNNING`/`RETRYING` 转到 `ERROR`
+- 三平台（JS/Rust/Kotlin）必须使用完全相同的状态转换表
 
-### Server
-- **Agent Manager**: State machine, CRUD, heartbeat monitoring
-- **SSE Server**: Real-time event broadcasting with per-agent filtering
-- **Hook Parser**: Parses Claude Code hook payloads
-- **FCM Service**: Push notifications for mobile
-- **SQLite**: Persistent storage for agents and messages
+## 核心组件
 
-### Android
-- **Dashboard**: Agent card grid with status indicators
-- **Monitor**: Full-screen message stream with thinking/tool animations
-- **SSE Client**: OkHttp EventSource with exponential backoff
-- **Room Cache**: Offline-first local storage
-- **FCM Receiver**: Background push notification handling
+### 服务端
+- **Agent Manager**：状态机、CRUD、心跳监控
+- **SSE 服务**：实时事件广播，支持按 Agent 过滤
+- **Hook 解析器**：解析 Claude Code Hook 载荷
+- **FCM 服务**：移动端推送通知
+- **SQLite**：Agent 和消息的持久化存储
+
+### Android 端
+- **仪表盘**：Agent 卡片网格，带状态指示器
+- **监控页**：全屏消息流，带思考/工具动画
+- **SSE 客户端**：OkHttp EventSource，指数退避重连
+- **Room 缓存**：离线优先本地存储
+- **FCM 接收器**：后台推送通知处理
