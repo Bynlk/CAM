@@ -70,7 +70,6 @@ fun CamNavHost(preferencesManager: PreferencesManager, navigateTo: String? = nul
         }
         composable(Screen.Settings.route) {
             SettingsScreen(
-                preferencesManager = preferencesManager,
                 onSaved = {
                     navController.navigate(Screen.Dashboard.route) {
                         popUpTo(Screen.Settings.route) { inclusive = true }

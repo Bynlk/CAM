@@ -14,22 +14,20 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.cam.app.util.PreferencesManager
+import androidx.hilt.navigation.compose.hiltViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    preferencesManager: PreferencesManager,
-    onSaved: () -> Unit
+    onSaved: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel()
 ) {
-    var serverUrl by remember { mutableStateOf(preferencesManager.serverUrl) }
-    var token by remember { mutableStateOf(preferencesManager.token) }
+    val serverUrl by viewModel.serverUrl.collectAsState()
+    val token by viewModel.token.collectAsState()
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Settings") }) }
@@ -42,16 +40,16 @@ fun SettingsScreen(
         ) {
             OutlinedTextField(
                 value = serverUrl,
-                onValueChange = { serverUrl = it },
+                onValueChange = { viewModel.updateServerUrl(it) },
                 label = { Text("Server URL") },
-                placeholder = { Text("http://192.168.1.100:3000/") },
+                placeholder = { Text("http://192.168.1.100:3900/") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(12.dp))
             OutlinedTextField(
                 value = token,
-                onValueChange = { token = it },
+                onValueChange = { viewModel.updateToken(it) },
                 label = { Text("Auth Token") },
                 placeholder = { Text("Your CAM_TOKEN") },
                 singleLine = true,
@@ -60,9 +58,9 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(24.dp))
             Button(
                 onClick = {
-                    preferencesManager.serverUrl = serverUrl
-                    preferencesManager.token = token
-                    onSaved()
+                    if (viewModel.saveSettings()) {
+                        onSaved()
+                    }
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
