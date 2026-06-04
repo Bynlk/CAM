@@ -5,6 +5,7 @@
 # Keep data classes for Gson
 -keep class com.cam.app.domain.model.** { *; }
 -keep class com.cam.app.data.local.** { *; }
+-keep class com.cam.app.data.remote.dto.** { *; }
 
 # Retrofit
 -keep,allowobfuscation,allowshrinking interface retrofit2.Call

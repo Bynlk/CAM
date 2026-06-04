@@ -11,7 +11,7 @@ const messagesRouter = require('./routes/messages');
 const streamRouter = require('./routes/stream');
 const hooksRouter = require('./routes/hooks');
 const devicesRouter = require('./routes/devices');
-const { startPing } = require('./sse-server');
+const { startPing, stopPing } = require('./sse-server');
 const { startHeartbeatMonitor } = require('./agent-manager');
 const { initFcm } = require('./fcm-service');
 const { authMiddleware } = require('./middleware/auth');
@@ -98,11 +98,31 @@ app.use((err, _req, res, _next) => {
 
 if (require.main === module) {
   initFcm();
-  app.listen(PORT, BIND, () => {
+  const server = app.listen(PORT, BIND, () => {
     console.log(`CAM server listening on ${BIND}:${PORT}`);
     startPing();
     startHeartbeatMonitor();
   });
+
+  function gracefulShutdown(signal) {
+    console.log(`Received ${signal}, shutting down gracefully...`);
+    server.close(() => {
+      console.log('HTTP server closed');
+      stopPing();
+      const { closeDb } = require('./db/schema');
+      closeDb();
+      console.log('Cleanup complete, exiting');
+      process.exit(0);
+    });
+    // Force exit after 10s
+    setTimeout(() => {
+      console.error('Forced exit after timeout');
+      process.exit(1);
+    }, 10000).unref();
+  }
+
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
 module.exports = app;

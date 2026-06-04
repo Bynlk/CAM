@@ -1,7 +1,11 @@
 const clients = new Map(); // agentId -> Set of { res, id }
 let clientIdCounter = 0;
+const MAX_SSE_CLIENTS = 100;
 
 function addClient(res, agentId = null) {
+  if (getClientCount() >= MAX_SSE_CLIENTS) {
+    return null; // Signal caller to reject with 429
+  }
   const clientId = ++clientIdCounter;
   const client = { res, id: clientId, agentId };
 

@@ -8,6 +8,11 @@ router.get('/api/stream', (req, res) => {
   const { agentId } = req.query;
   console.log(`[SSE] Client connecting from ${req.ip}`);
 
+  const clientId = addClient(res, agentId || null);
+  if (clientId === null) {
+    return res.status(429).json({ error: 'Too many SSE connections' });
+  }
+
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache',
@@ -16,9 +21,7 @@ router.get('/api/stream', (req, res) => {
   });
 
   res.write(': connected\n\n');
-  console.log(`[SSE] Client connected, agentId=${agentId || '*'}`);
-
-  addClient(res, agentId || null);
+  console.log(`[SSE] Client connected, agentId=${agentId || '*'}, id=${clientId}`);
 });
 
 module.exports = router;
