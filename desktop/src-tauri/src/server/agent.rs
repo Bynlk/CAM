@@ -154,7 +154,7 @@ fn enrich_agent(conn: &Connection, row: &AgentRow) -> AgentWithStats {
             let last_msg_event_type: Option<String> = r.get(9)?;
 
             let last_message = last_msg_content.map(|c| {
-                let truncated_content = if c.len() > 80 { c[..80].to_string() } else { c };
+                let truncated_content = if c.len() > 80 { c.chars().take(80).collect::<String>() } else { c };
                 LastMessage {
                     content: Some(truncated_content),
                     tool_name: last_msg_tool_name,
