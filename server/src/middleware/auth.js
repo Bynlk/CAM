@@ -1,3 +1,5 @@
+const crypto = require('crypto');
+
 function authMiddleware(req, res, next) {
   const token = process.env.CAM_TOKEN;
   if (!token) {
@@ -10,7 +12,9 @@ function authMiddleware(req, res, next) {
   }
 
   const provided = authHeader.slice(7);
-  if (provided !== token) {
+  const tokenBuf = Buffer.from(token.padEnd(64, '\0'));
+  const providedBuf = Buffer.from(provided.padEnd(64, '\0'));
+  if (tokenBuf.length !== providedBuf.length || !crypto.timingSafeEqual(tokenBuf, providedBuf)) {
     return res.status(403).json({ error: 'Invalid token' });
   }
 
