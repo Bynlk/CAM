@@ -141,12 +141,12 @@ export function createSettings(): HTMLElement {
           });
           qrContainer.innerHTML = '';
           qrContainer.appendChild(canvas);
-        } catch {
-          // QR code generation failed silently
+        } catch (e) {
+          console.warn('QR code generation failed:', e);
         }
-      }).catch(() => {});
+      }).catch((e) => { console.warn('Failed to load connect info:', e); });
     }
-  }).catch(() => {});
+  }).catch((e) => { console.warn('Failed to load settings:', e); });
 
   return container;
 }
