@@ -27,6 +27,12 @@ pub fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             "quit" => {
+                // Cleanup port file
+                if let Some(mut port_path) = dirs::home_dir() {
+                    port_path.push(".cam");
+                    port_path.push("port");
+                    let _ = std::fs::remove_file(&port_path);
+                }
                 app.exit(0);
             }
             _ => {}
