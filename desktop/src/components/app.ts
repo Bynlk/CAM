@@ -34,6 +34,7 @@ export async function initApp() {
   });
 
   router.on('monitor', async (params) => {
+    if (!params.agentId) { router.navigate('dashboard'); return; }
     const nav = ++navigationId;
     const { createMonitor } = await import('./monitor');
     if (nav !== navigationId) return; // stale navigation
@@ -75,7 +76,7 @@ export async function initApp() {
     onMessage: (msg) => {
       document.dispatchEvent(new CustomEvent('new-message', { detail: msg }));
     },
-    onNotification: (payload: any) => {
+    onNotification: (payload: { title: string; body: string }) => {
       sendNotification({
         title: payload.title,
         body: payload.body,
