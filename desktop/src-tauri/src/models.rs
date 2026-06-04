@@ -1,22 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "UPPERCASE")]
-pub enum AgentStatus {
-    Idle,
-    Running,
-    Retrying,
-    Completed,
-    Error,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LastMessage {
-    pub content: Option<String>,
-    pub tool_name: Option<String>,
-    pub event_type: String,
-}
+// Re-export from server module to avoid duplication
+pub use crate::server::agent::{AgentStatusEnum as AgentStatus, LastMessage};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
