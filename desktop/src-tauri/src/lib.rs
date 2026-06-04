@@ -8,6 +8,7 @@ pub mod db;
 pub mod commands;
 pub mod tray;
 pub mod server;
+pub mod util;
 
 fn read_or_create_token() -> String {
     let mut path = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("."));
@@ -63,10 +64,7 @@ pub fn run() {
             // Initialize database
             match db::init_db() {
                 Ok(conn) => {
-                    let mut db = app_state.db.lock().unwrap_or_else(|e| {
-                    tracing::warn!("Mutex poisoned, recovering: {}", e);
-                    e.into_inner()
-                });
+                    let mut db = util::lock_or_recover(&app_state.db);
                     *db = Some(conn);
                     tracing::info!("Database initialized");
                 }
@@ -96,18 +94,9 @@ pub fn run() {
                 match server::app::start_server(initial_port, server_state.clone()).await {
                     Ok((port, tx)) => {
                         tracing::info!("Embedded HTTP server started on port {}", port);
-                        *server_state_handle.lock().unwrap_or_else(|e| {
-                            tracing::warn!("Mutex poisoned, recovering: {}", e);
-                            e.into_inner()
-                        }) = Some(server_state);
-                        *server_port_handle.lock().unwrap_or_else(|e| {
-                            tracing::warn!("Mutex poisoned, recovering: {}", e);
-                            e.into_inner()
-                        }) = port;
-                        *shutdown_handle.lock().unwrap_or_else(|e| {
-                            tracing::warn!("Mutex poisoned, recovering: {}", e);
-                            e.into_inner()
-                        }) = Some(tx);
+                        *util::lock_or_recover(&server_state_handle) = Some(server_state);
+                        *util::lock_or_recover(&server_port_handle) = port;
+                        *util::lock_or_recover(&shutdown_handle) = Some(tx);
 
                         // Write port to ~/.cam/port for hooks to use
                         let mut port_path = dirs::home_dir().unwrap_or_default();
@@ -125,10 +114,7 @@ pub fn run() {
                             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
                             let detected = server::detect::detect_running_claude_processes().await;
                             if !detected.is_empty() {
-                                let db = db_for_scan.lock().unwrap_or_else(|e| {
-                                    tracing::warn!("Mutex poisoned, recovering: {}", e);
-                                    e.into_inner()
-                                });
+                                let db = util::lock_or_recover(&db_for_scan);
                                 if let Some(conn) = db.as_ref() {
                                     let agents = server::agent::register_detected_agents(conn, &detected);
                                     if !agents.is_empty() {
@@ -147,10 +133,7 @@ pub fn run() {
 
                                 // Heartbeat check (lock scope)
                                 {
-                                    let db = db_for_hb.lock().unwrap_or_else(|e| {
-                                        tracing::warn!("Mutex poisoned, recovering: {}", e);
-                                        e.into_inner()
-                                    });
+                                    let db = util::lock_or_recover(&db_for_hb);
                                     if let Some(conn) = db.as_ref() {
                                         let count = server::agent::check_heartbeats(conn);
                                         if count > 0 {
@@ -165,10 +148,7 @@ pub fn run() {
                                     scan_tick = 0;
                                     let detected = server::detect::detect_running_claude_processes().await;
                                     if !detected.is_empty() {
-                                        let db = db_for_hb.lock().unwrap_or_else(|e| {
-                                            tracing::warn!("Mutex poisoned, recovering: {}", e);
-                                            e.into_inner()
-                                        });
+                                        let db = util::lock_or_recover(&db_for_hb);
                                         if let Some(conn) = db.as_ref() {
                                             let new_agents = server::agent::register_detected_agents(conn, &detected);
                                             if !new_agents.is_empty() {
@@ -185,10 +165,7 @@ pub fn run() {
                             let mut interval = tokio::time::interval(std::time::Duration::from_secs(3600));
                             loop {
                                 interval.tick().await;
-                                let db = db_for_cleanup.lock().unwrap_or_else(|e| {
-                                    tracing::warn!("Mutex poisoned, recovering: {}", e);
-                                    e.into_inner()
-                                });
+                                let db = util::lock_or_recover(&db_for_cleanup);
                                 if let Some(conn) = db.as_ref() {
                                     let count = server::agent::cleanup_old_messages(conn);
                                     if count > 0 {
