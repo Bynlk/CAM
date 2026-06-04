@@ -223,12 +223,14 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(target_os = "windows")]
     fn test_extract_cwd_from_cmdline_flags() {
         let cmdline = r#""C:\Program Files\node.exe" --some-flag "C:\Users\me\project""#;
         let _ = extract_cwd_from_cmdline(cmdline);
     }
 
     #[test]
+    #[cfg(target_os = "windows")]
     fn test_extract_cwd_from_cmdline_skip_device_paths() {
         let cmdline = r#"claude.exe --bg-pty-host \\.\pipe\cc-daemon-abc --session-id abc"#;
         let result = extract_cwd_from_cmdline(cmdline);
