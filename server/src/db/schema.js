@@ -63,6 +63,9 @@ function closeDb() {
 }
 
 function resetDb() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('resetDb disabled in production');
+  }
   if (db) {
     db.exec('DELETE FROM messages; DELETE FROM devices; DELETE FROM agents;');
   }
