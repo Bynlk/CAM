@@ -183,6 +183,7 @@ async fn read_proc_comm(pid: u32) -> Option<String> {
 }
 
 /// Extract CWD from a command line by finding the first arg that looks like a directory path.
+#[cfg(target_os = "windows")]
 fn extract_cwd_from_cmdline(cmdline: &str) -> Option<String> {
     let parts: Vec<&str> = cmdline.split_whitespace().collect();
     for part in parts.iter().skip(1) {
