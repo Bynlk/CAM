@@ -1,8 +1,8 @@
 # CAM API 规范
 
-基础 URL: `http://localhost:3000`
+基础 URL: `http://localhost:3900`
 
-所有端点需要 `Authorization: Bearer <CAM_TOKEN>` 请求头（`/health` 除外）。
+所有端点需要 `Authorization: Bearer <CAM_TOKEN>` 请求头（`/health`、`/api/config`、`/api/connect-info`、`/api/stream` 除外）。
 
 ## 健康检查
 
@@ -53,6 +53,33 @@
 }
 ```
 
+### GET /api/agents/:id
+
+获取单个 Agent 详情。
+
+响应：
+```json
+{
+  "id": "agent-001",
+  "name": "Backend Refactor",
+  "status": "RUNNING",
+  "projectPath": "/path/to/project",
+  "lastHeartbeat": 1716900000000,
+  "createdAt": 1716900000000,
+  "updatedAt": 1716900000000,
+  "currentTool": "bash",
+  "messageCount": 42,
+  "runningSince": 1716900000000,
+  "lastMessage": { "content": "...", "toolName": "bash", "eventType": "tool_use" }
+}
+```
+
+### POST /api/agents/:id/heartbeat
+
+刷新 Agent 心跳。
+
+响应 (200)：Agent 对象
+
 ### GET /api/agents/:id/messages
 
 使用游标分页获取消息历史。
@@ -89,9 +116,9 @@
 
 ## SSE 流
 
-### GET /api/stream?agentId=:id
+### GET /api/stream?token=:token&agentId=:id
 
-Server-Sent Events 事件流。可选 `agentId` 过滤参数。
+Server-Sent Events 事件流。`token` 为必填认证参数（EventSource 无法发送 headers）。可选 `agentId` 过滤参数。
 
 事件格式：
 ```
@@ -124,3 +151,39 @@ data: {"agentId":"agent-001","type":"tool_use","content":"...","timestamp":17169
   "registered": true
 }
 ```
+
+## 配置
+
+### GET /api/config（公开）
+
+获取服务器配置（无需认证）。
+
+响应：
+```json
+{
+  "port": 3900,
+  "bind": "127.0.0.1"
+}
+```
+
+### GET /api/connect-info（公开）
+
+获取连接信息（用于 QR 码生成，无需认证）。
+
+响应：
+```json
+{
+  "url": "http://192.168.1.100:3900",
+  "version": "1.0"
+}
+```
+
+## Hooks 管理
+
+### POST /api/hooks/setup
+
+自动配置 Claude Code hooks。
+
+### POST /api/hooks/cleanup
+
+移除 CAM 配置的 Claude Code hooks。
