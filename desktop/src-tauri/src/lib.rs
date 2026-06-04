@@ -1,4 +1,4 @@
-use tauri::{Manager, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 
 pub mod error;
 pub mod models;
@@ -72,6 +72,7 @@ pub fn run() {
                 }
                 Err(e) => {
                     tracing::error!("Failed to init database: {}", e);
+                    let _ = app.emit("db-error", format!("Database initialization failed: {}", e));
                 }
             }
 
