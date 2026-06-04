@@ -38,14 +38,17 @@ import com.cam.app.ui.components.ToolCallCard
 import com.cam.app.ui.components.ToolResultCard
 import com.cam.app.ui.dashboard.DashboardViewModel
 import kotlinx.coroutines.launch
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MonitorScreen(
     agentId: String,
     onBack: () -> Unit,
+    navController: NavController,
     monitorViewModel: MonitorViewModel = hiltViewModel(),
-    dashboardViewModel: DashboardViewModel = hiltViewModel()
+    dashboardViewModel: DashboardViewModel = hiltViewModel(navController.getBackStackEntry("dashboard"))
 ) {
     val messages by monitorViewModel.messages.collectAsState()
     val agent by monitorViewModel.agent.collectAsState()

@@ -36,34 +36,45 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+sealed class Screen(val route: String) {
+    data object Dashboard : Screen("dashboard")
+    data object Settings : Screen("settings")
+    data class Monitor(val agentId: String) : Screen("monitor/$agentId") {
+        companion object {
+            const val PATTERN = "monitor/{agentId}"
+        }
+    }
+}
+
 @Composable
 fun CamNavHost(preferencesManager: PreferencesManager) {
     val navController = rememberNavController()
-    val startDestination = if (preferencesManager.token.isEmpty()) "settings" else "dashboard"
+    val startDestination = if (preferencesManager.token.isEmpty()) Screen.Settings.route else Screen.Dashboard.route
 
     NavHost(navController = navController, startDestination = startDestination) {
-        composable("dashboard") {
+        composable(Screen.Dashboard.route) {
             DashboardScreen(
                 onAgentClick = { agentId ->
-                    navController.navigate("monitor/$agentId")
+                    navController.navigate(Screen.Monitor(agentId).route)
                 }
             )
         }
-        composable("settings") {
+        composable(Screen.Settings.route) {
             SettingsScreen(
                 preferencesManager = preferencesManager,
                 onSaved = {
-                    navController.navigate("dashboard") {
-                        popUpTo("settings") { inclusive = true }
+                    navController.navigate(Screen.Dashboard.route) {
+                        popUpTo(Screen.Settings.route) { inclusive = true }
                     }
                 }
             )
         }
-        composable("monitor/{agentId}") { backStackEntry ->
+        composable(Screen.Monitor.PATTERN) { backStackEntry ->
             val agentId = backStackEntry.arguments?.getString("agentId") ?: return@composable
             com.cam.app.ui.monitor.MonitorScreen(
                 agentId = agentId,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                navController = navController
             )
         }
     }
