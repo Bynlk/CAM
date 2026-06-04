@@ -15,6 +15,8 @@ import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -22,6 +24,7 @@ import javax.inject.Inject
 class CamFcmService : FirebaseMessagingService() {
     @Inject lateinit var preferencesManager: PreferencesManager
     @Inject lateinit var apiService: ApiService
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
@@ -40,13 +43,18 @@ class CamFcmService : FirebaseMessagingService() {
     }
 
     private fun registerTokenWithServer(token: String) {
-        CoroutineScope(Dispatchers.IO).launch {
+        serviceScope.launch {
             try {
                 apiService.registerDevice(mapOf("token" to token, "platform" to "android"))
             } catch (e: Exception) {
                 Log.e("CamFcmService", "Failed to register FCM token", e)
             }
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        serviceScope.cancel()
     }
 
     private fun createNotificationChannel() {
