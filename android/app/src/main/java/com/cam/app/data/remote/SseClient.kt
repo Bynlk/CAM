@@ -25,7 +25,7 @@ class SseClient(
     private val okHttpClient: OkHttpClient,
     private val gson: Gson
 ) {
-    private val scope = CoroutineScope(Dispatchers.IO + Job())
+    private var scope: CoroutineScope? = null
     private var eventSource: EventSource? = null
     private var reconnectJob: Job? = null
     private var currentDelay = INITIAL_DELAY
@@ -42,13 +42,14 @@ class SseClient(
 
     fun connect(serverUrl: String, token: String, agentId: String? = null) {
         if (!isRunning.compareAndSet(false, true)) return
-        scope.launch {
+        scope = CoroutineScope(Dispatchers.IO + Job())
+        scope?.launch {
             connectInternal(serverUrl, token, agentId)
         }
     }
 
     private suspend fun connectInternal(serverUrl: String, token: String, agentId: String?) {
-        while (isRunning.get() && scope.isActive) {
+        while (isRunning.get() && scope?.isActive == true) {
             try {
                 _connectionState.emit(ConnectionState.CONNECTING)
                 val url = buildString {
@@ -62,7 +63,7 @@ class SseClient(
                 val factory = EventSources.createFactory(okHttpClient)
                 eventSource = factory.newEventSource(request, object : EventSourceListener() {
                     override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
-                        scope.launch {
+                        scope?.launch {
                             try {
                                 when (type) {
                                     "message" -> {
@@ -82,20 +83,20 @@ class SseClient(
 
                     override fun onOpen(eventSource: EventSource, response: Response) {
                         currentDelay = INITIAL_DELAY
-                        scope.launch { _connectionState.emit(ConnectionState.CONNECTED) }
+                        scope?.launch { _connectionState.emit(ConnectionState.CONNECTED) }
                     }
 
                     override fun onClosed(eventSource: EventSource) {
-                        scope.launch { _connectionState.emit(ConnectionState.DISCONNECTED) }
+                        scope?.launch { _connectionState.emit(ConnectionState.DISCONNECTED) }
                     }
 
                     override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
                         Log.w("SseClient", "SSE failure: ${t?.message}")
-                        scope.launch { _connectionState.emit(ConnectionState.DISCONNECTED) }
+                        scope?.launch { _connectionState.emit(ConnectionState.DISCONNECTED) }
                     }
                 })
                 // Wait until disconnected
-                while (isRunning.get() && scope.isActive) {
+                while (isRunning.get() && scope?.isActive == true) {
                     delay(1000)
                     if (eventSource == null) break
                 }
@@ -114,6 +115,8 @@ class SseClient(
         eventSource?.cancel()
         eventSource = null
         reconnectJob?.cancel()
+        scope?.cancel()
+        scope = null
     }
 
     sealed class SseEvent {
