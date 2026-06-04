@@ -25,7 +25,8 @@ function autoSetupHooks(port, token) {
   const settings = loadClaudeSettings();
   if (!settings.hooks) settings.hooks = {};
 
-  const hookCmd = `node -e "const http=require('http'),fs=require('fs');let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const p=require('path');const b=JSON.stringify({agentId:p.basename(process.cwd()),event:'HOOK_EVENT',data:JSON.parse(d)});const r=http.request({hostname:'localhost',port:${port},path:'/api/hook',method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer ${token}','Content-Length':Buffer.byteLength(b)}},()=>{});r.on('error',()=>{});r.write(b);r.end();})"`;
+  const escapedToken = JSON.stringify(token).slice(1, -1); // Escape for shell embedding
+  const hookCmd = `node -e "const http=require('http'),fs=require('fs');let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const p=require('path');const b=JSON.stringify({agentId:p.basename(process.cwd()),event:'HOOK_EVENT',data:JSON.parse(d)});const r=http.request({hostname:'localhost',port:${port},path:'/api/hook',method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer ${escapedToken}','Content-Length':Buffer.byteLength(b)}},()=>{});r.on('error',()=>{});r.write(b);r.end();})"`;
 
   for (const eventName of ['PreToolUse', 'PostToolUse', 'Stop']) {
     const eventHook = hookCmd.replace('HOOK_EVENT', eventName);

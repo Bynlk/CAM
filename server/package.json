@@ -8,6 +8,7 @@
     "dev": "node --watch src/app.js",
     "test": "jest --forceExit --detectOpenHandles",
     "lint": "eslint src/",
+    "build": "echo 'No build step needed'",
     "setup-hooks": "node scripts/setup-hooks.js",
     "install-service": "node scripts/install-service.js"
   },
