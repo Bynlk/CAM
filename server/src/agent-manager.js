@@ -149,6 +149,17 @@ function heartbeat(agentId) {
     .run(now, now, agentId);
 }
 
+/**
+ * Add a message to an agent's message history.
+ * @param {string} agentId - The agent's unique identifier
+ * @param {string} eventType - Event type (tool_use, tool_result, complete, error, etc.)
+ * @param {string|null} content - Text content of the message
+ * @param {string|null} toolName - Name of the tool used (for tool_use/tool_result events)
+ * @param {string|null} toolInput - JSON string of tool input parameters
+ * @param {string|null} toolResult - JSON string of tool output
+ * @param {boolean} truncated - Whether content was truncated due to length
+ * @returns {{ id: string, agentId: string, eventType: string, content: string|null, toolName: string|null, toolInput: string|null, toolResult: string|null, timestamp: number, truncated: boolean }}
+ */
 function addMessage(agentId, eventType, content, toolName, toolInput, toolResult, truncated = false) {
   const db = getDb();
   const id = uuidv4();

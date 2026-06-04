@@ -3,6 +3,13 @@ const { addMessage, getAgent, updateStatus, heartbeat, getMessageCount } = requi
 const { truncate } = require('./utils/truncate');
 const { sendPush } = require('./fcm-service');
 
+class NotFoundError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'NotFoundError';
+  }
+}
+
 const EVENT_MAP = {
   PreToolUse: 'tool_use',
   PostToolUse: 'tool_result',
@@ -29,7 +36,7 @@ function parseHookEvent(body) {
   // Ensure agent exists
   const agent = getAgent(agentId);
   if (!agent) {
-    throw new Error(`Agent not found: ${agentId}`);
+    throw new NotFoundError(`Agent not found: ${agentId}`);
   }
 
   // Update heartbeat
@@ -130,7 +137,7 @@ function handleHook(req, res) {
     const msg = parseHookEvent(req.body);
     res.status(201).json(msg);
   } catch (err) {
-    const status = err.message.includes('not found') ? 404 : 400;
+    const status = err instanceof NotFoundError ? 404 : 400;
     res.status(status).json({ error: err.message });
   }
 }
