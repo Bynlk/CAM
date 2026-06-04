@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.runtime.LaunchedEffect
 import com.cam.app.ui.dashboard.DashboardScreen
 import com.cam.app.ui.settings.SettingsScreen
 import com.cam.app.ui.theme.CamTheme
@@ -23,13 +24,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val navigateTo = intent?.getStringExtra("navigate_to")
         setContent {
             CamTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = androidx.compose.material3.MaterialTheme.colorScheme.background
                 ) {
-                    CamNavHost(preferencesManager)
+                    CamNavHost(preferencesManager, navigateTo)
                 }
             }
         }
@@ -47,9 +49,16 @@ sealed class Screen(val route: String) {
 }
 
 @Composable
-fun CamNavHost(preferencesManager: PreferencesManager) {
+fun CamNavHost(preferencesManager: PreferencesManager, navigateTo: String? = null) {
     val navController = rememberNavController()
     val startDestination = if (preferencesManager.token.isEmpty()) Screen.Settings.route else Screen.Dashboard.route
+
+    // Handle deep link from FCM notification
+    LaunchedEffect(navigateTo) {
+        if (navigateTo != null) {
+            navController.navigate(navigateTo)
+        }
+    }
 
     NavHost(navController = navController, startDestination = startDestination) {
         composable(Screen.Dashboard.route) {
