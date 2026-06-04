@@ -201,7 +201,7 @@ function checkHeartbeats() {
       const db2 = getDb();
       db2.prepare("UPDATE agents SET status = 'ERROR', updated_at = ? WHERE id = ?")
         .run(Date.now(), id);
-    } catch (_e) { /* already ERROR */ }
+    } catch (e) { console.error('Heartbeat update failed:', e.message); }
   }
   return stale.length;
 }
