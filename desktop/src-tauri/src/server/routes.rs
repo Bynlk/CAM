@@ -13,7 +13,11 @@ use crate::error::CamError;
 // ─── Health & Config ─────────────────────────────────────────────
 
 pub async fn health() -> impl IntoResponse {
-    Json(serde_json::json!({ "status": "ok", "timestamp": chrono::Utc::now().timestamp_millis() }))
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    Json(serde_json::json!({ "status": "ok", "timestamp": timestamp }))
 }
 
 pub async fn config(State(state): State<ServerState>) -> impl IntoResponse {
