@@ -22,20 +22,29 @@ export async function initApp() {
   main.setAttribute('role', 'main');
   app.appendChild(main);
 
+  // Counter to detect stale navigation after async imports
+  let navigationId = 0;
+
   router.on('dashboard', async () => {
+    const nav = ++navigationId;
     const { createDashboard } = await import('./dashboard');
+    if (nav !== navigationId) return; // stale navigation
     main.innerHTML = '';
     main.appendChild(createDashboard());
   });
 
   router.on('monitor', async (params) => {
+    const nav = ++navigationId;
     const { createMonitor } = await import('./monitor');
+    if (nav !== navigationId) return; // stale navigation
     main.innerHTML = '';
     main.appendChild(createMonitor(params.agentId));
   });
 
   router.on('settings', async () => {
+    const nav = ++navigationId;
     const { createSettings } = await import('./settings');
+    if (nav !== navigationId) return; // stale navigation
     main.innerHTML = '';
     main.appendChild(createSettings());
   });
