@@ -1,7 +1,9 @@
 package com.cam.app.di
 
 import android.content.Context
+import android.util.Log
 import androidx.room.Room
+import com.cam.app.BuildConfig
 import com.cam.app.data.local.AgentDao
 import com.cam.app.data.local.CamDatabase
 import com.cam.app.data.local.MessageDao
@@ -51,9 +53,13 @@ object AppModule {
                     .build()
                 chain.proceed(request)
             }
-            .addInterceptor(HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BASIC
-            })
+            .apply {
+                if (BuildConfig.DEBUG) {
+                    addInterceptor(HttpLoggingInterceptor().apply {
+                        level = HttpLoggingInterceptor.Level.BASIC
+                    })
+                }
+            }
             .build()
 
     @Provides
