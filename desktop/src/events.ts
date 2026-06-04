@@ -1,4 +1,4 @@
-import { getBaseUrl } from './api';
+import { getBaseUrl, getToken } from './api';
 import type { Agent, Message, ConnectionStatus } from './types';
 
 interface SSECallbacks {
@@ -18,7 +18,9 @@ export function subscribeToEvents(callbacks: SSECallbacks): () => Promise<void> 
     if (disposed) return;
 
     const baseUrl = getBaseUrl();
-    eventSource = new EventSource(`${baseUrl}/api/stream`);
+    const token = getToken();
+    const url = token ? `${baseUrl}/api/stream?token=${encodeURIComponent(token)}` : `${baseUrl}/api/stream`;
+    eventSource = new EventSource(url);
 
     eventSource.onopen = () => {
       retryCount = 0;

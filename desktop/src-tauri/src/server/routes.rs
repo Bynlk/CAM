@@ -146,13 +146,19 @@ pub async fn heartbeat(
 pub struct StreamParams {
     #[serde(rename = "agentId")]
     agent_id: Option<String>,
+    token: Option<String>,
 }
 
 pub async fn sse_stream(
     State(state): State<ServerState>,
     Query(params): Query<StreamParams>,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, StatusCode> {
     use axum::response::sse::{Event, Sse};
+
+    // Authenticate via query param (EventSource can't send headers)
+    if !state.token.is_empty() && params.token.as_deref() != Some(&state.token) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
 
     let mut rx = state.broadcaster.subscribe();
     let filter_id = params.agent_id.clone();
@@ -179,7 +185,7 @@ pub async fn sse_stream(
         }
     };
 
-    Sse::new(stream).keep_alive(axum::response::sse::KeepAlive::default())
+    Ok(Sse::new(stream).keep_alive(axum::response::sse::KeepAlive::default()))
 }
 
 // ─── Hooks ───────────────────────────────────────────────────────

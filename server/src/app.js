@@ -79,6 +79,9 @@ app.get('/api/connect-info', (req, res) => {
   });
 });
 
+// SSE stream (public, uses query param auth)
+app.use('/', streamRouter);
+
 // Protected routes
 app.use(authMiddleware);
 if (BIND === '0.0.0.0') {
@@ -86,7 +89,6 @@ if (BIND === '0.0.0.0') {
 }
 app.use('/', agentsRouter);
 app.use('/', messagesRouter);
-app.use('/', streamRouter);
 app.use('/', hooksRouter);
 app.use('/', devicesRouter);
 

@@ -62,13 +62,14 @@ function makeRequest(method, path, body) {
 
 function connectSSE(agentId) {
   return new Promise((resolve, reject) => {
-    const url = agentId ? `/api/stream?agentId=${agentId}` : '/api/stream';
+    const params = new URLSearchParams({ token: 'test-token' });
+    if (agentId) params.set('agentId', agentId);
+    const url = `/api/stream?${params.toString()}`;
     const options = {
       hostname: 'localhost',
       port,
       path: url,
       method: 'GET',
-      headers: { 'Authorization': 'Bearer test-token' },
     };
     const req = http.request(options, (res) => {
       resolve({ res, req });

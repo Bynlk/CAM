@@ -10,6 +10,11 @@ export function getBaseUrl(): string {
   return _baseUrl;
 }
 
+/** Get current auth token (for SSE query param) */
+export function getToken(): string {
+  return _token;
+}
+
 /** Initialize connection to embedded server. Retries if server isn't ready yet. */
 export async function initServerConnection(): Promise<{ port: number; token: string }> {
   // Get token from Tauri IPC (not from HTTP endpoint — security fix)

@@ -14,8 +14,8 @@ pub async fn auth_middleware(
     let path = req.uri().path().to_string();
 
     // Public routes that skip auth
-    // /api/stream is public because EventSource can't send custom headers
-    let public_paths = ["/health", "/api/config", "/api/connect-info", "/api/stream"];
+    // /api/stream uses query param auth instead (see routes.rs)
+    let public_paths = ["/health", "/api/config", "/api/connect-info"];
     if public_paths.iter().any(|p| path == *p) {
         return Ok(next.run(req).await);
     }

@@ -5,7 +5,14 @@ const router = Router();
 
 // GET /api/stream
 router.get('/api/stream', (req, res) => {
-  const { agentId } = req.query;
+  const { agentId, token } = req.query;
+
+  // Authenticate via query param (EventSource can't send headers)
+  const expectedToken = process.env.CAM_TOKEN;
+  if (expectedToken && token !== expectedToken) {
+    return res.status(401).json({ error: 'Invalid or missing token' });
+  }
+
   console.log(`[SSE] Client connecting from ${req.ip}`);
 
   const clientId = addClient(res, agentId || null);
