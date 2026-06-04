@@ -9,7 +9,7 @@ class PreferencesManager @Inject constructor(@ApplicationContext context: Contex
     private val prefs: SharedPreferences = context.getSharedPreferences("cam_prefs", Context.MODE_PRIVATE)
 
     var serverUrl: String
-        get() = prefs.getString("server_url", "http://localhost:3000/") ?: "http://localhost:3000/"
+        get() = prefs.getString("server_url", "http://localhost:3900/") ?: "http://localhost:3900/"
         set(value) = prefs.edit().putString("server_url", value).apply()
 
     var token: String

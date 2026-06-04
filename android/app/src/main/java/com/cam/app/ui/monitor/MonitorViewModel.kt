@@ -44,13 +44,6 @@ class MonitorViewModel @Inject constructor(
         observeSse()
     }
 
-    private suspend fun loadHistory() {
-        try {
-            val response = com.cam.app.data.remote.ApiService::class.java.let { null }
-            // Load from Room - messages flow already handles this
-        } catch (_: Exception) {}
-    }
-
     private fun observeSse() {
         viewModelScope.launch {
             sseClient.messages.collect { event ->

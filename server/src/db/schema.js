@@ -46,6 +46,7 @@ function initSchema() {
     CREATE INDEX IF NOT EXISTS idx_messages_agent_id ON messages(agent_id);
     CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp);
     CREATE INDEX IF NOT EXISTS idx_messages_agent_timestamp ON messages(agent_id, timestamp);
+    CREATE INDEX IF NOT EXISTS idx_agents_status ON agents(status);
 
     CREATE TABLE IF NOT EXISTS devices (
       token TEXT PRIMARY KEY,
