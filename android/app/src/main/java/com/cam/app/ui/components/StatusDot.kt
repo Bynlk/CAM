@@ -30,16 +30,21 @@ fun StatusDot(
         AgentStatus.ERROR -> StatusColors.Error
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "status")
-    val alpha by infiniteTransition.animateFloat(
-        initialValue = if (status == AgentStatus.RUNNING) 0.3f else 1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (status == AgentStatus.RETRYING) 300 else 1500),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "alpha"
-    )
+    val alpha = if (status == AgentStatus.RUNNING || status == AgentStatus.RETRYING) {
+        val infiniteTransition = rememberInfiniteTransition(label = "status")
+        val animatedAlpha by infiniteTransition.animateFloat(
+            initialValue = if (status == AgentStatus.RUNNING) 0.3f else 1f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = if (status == AgentStatus.RETRYING) 300 else 1500),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "alpha"
+        )
+        animatedAlpha
+    } else {
+        1f
+    }
 
     Canvas(modifier = modifier.size(size)) {
         drawCircle(

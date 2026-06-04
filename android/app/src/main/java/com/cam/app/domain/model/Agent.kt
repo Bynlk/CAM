@@ -1,5 +1,8 @@
 package com.cam.app.domain.model
 
+import androidx.compose.runtime.Stable
+
+@Stable
 data class Agent(
     val id: String,
     val name: String,
