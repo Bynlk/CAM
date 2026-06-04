@@ -32,7 +32,7 @@ function getOrCreateToken() {
     if (fs.existsSync(TOKEN_FILE)) {
       return fs.readFileSync(TOKEN_FILE, 'utf8').trim();
     }
-  } catch (_) {}
+  } catch (_) { /* token file not readable, will generate new */ }
   const token = crypto.randomBytes(24).toString('hex');
   fs.mkdirSync(CAM_DIR, { recursive: true });
   fs.writeFileSync(TOKEN_FILE, token);
@@ -65,7 +65,7 @@ app.get('/api/connect-info', (req, res) => {
   const os = require('os');
   const interfaces = os.networkInterfaces();
   let lanIp = '127.0.0.1';
-  for (const [name, addrs] of Object.entries(interfaces)) {
+  for (const [_name, addrs] of Object.entries(interfaces)) {
     for (const addr of addrs) {
       if (addr.family === 'IPv4' && !addr.internal) {
         lanIp = addr.address;
