@@ -19,6 +19,7 @@ import okhttp3.sse.EventSource
 import okhttp3.sse.EventSourceListener
 import okhttp3.sse.EventSources
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class SseClient(
     private val okHttpClient: OkHttpClient,
@@ -28,7 +29,7 @@ class SseClient(
     private var eventSource: EventSource? = null
     private var reconnectJob: Job? = null
     private var currentDelay = INITIAL_DELAY
-    private var isRunning = false
+    private val isRunning = AtomicBoolean(false)
 
     private val _messages = MutableSharedFlow<SseEvent>(extraBufferCapacity = 64)
     val messages = _messages.asSharedFlow()
@@ -40,25 +41,23 @@ class SseClient(
     val connectionState = _connectionState.asSharedFlow()
 
     fun connect(serverUrl: String, token: String, agentId: String? = null) {
-        if (isRunning) return
-        isRunning = true
+        if (!isRunning.compareAndSet(false, true)) return
         scope.launch {
             connectInternal(serverUrl, token, agentId)
         }
     }
 
     private suspend fun connectInternal(serverUrl: String, token: String, agentId: String?) {
-        while (isRunning && scope.isActive) {
+        while (isRunning.get() && scope.isActive) {
             try {
                 _connectionState.emit(ConnectionState.CONNECTING)
                 val url = buildString {
                     append(serverUrl.trimEnd('/'))
-                    append("/api/stream")
-                    if (agentId != null) append("?agentId=$agentId")
+                    append("/api/stream?token=").append(token)
+                    if (agentId != null) append("&agentId=").append(agentId)
                 }
                 val request = Request.Builder()
                     .url(url)
-                    .header("Authorization", "Bearer $token")
                     .build()
                 val factory = EventSources.createFactory(okHttpClient)
                 eventSource = factory.newEventSource(request, object : EventSourceListener() {
@@ -96,14 +95,14 @@ class SseClient(
                     }
                 })
                 // Wait until disconnected
-                while (isRunning && scope.isActive) {
+                while (isRunning.get() && scope.isActive) {
                     delay(1000)
                     if (eventSource == null) break
                 }
             } catch (e: Exception) {
                 Log.e("SseClient", "Connection error", e)
             }
-            if (!isRunning) break
+            if (!isRunning.get()) break
             _connectionState.emit(ConnectionState.RECONNECTING)
             delay(currentDelay)
             currentDelay = (currentDelay * 2).coerceAtMost(MAX_DELAY)
@@ -111,7 +110,7 @@ class SseClient(
     }
 
     fun disconnect() {
-        isRunning = false
+        isRunning.set(false)
         eventSource?.cancel()
         eventSource = null
         reconnectJob?.cancel()

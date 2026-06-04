@@ -81,10 +81,11 @@ class CamFcmService : FirebaseMessagingService() {
             .build()
 
         val notificationManager = getSystemService(NotificationManager::class.java)
-        notificationManager.notify(System.currentTimeMillis().toInt(), notification)
+        notificationManager.notify(NOTIFICATION_ID.incrementAndGet(), notification)
     }
 
     companion object {
         private const val CHANNEL_ID = "cam_notifications"
+        private val NOTIFICATION_ID = java.util.concurrent.atomic.AtomicInteger(0)
     }
 }

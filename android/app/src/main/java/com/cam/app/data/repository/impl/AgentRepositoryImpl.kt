@@ -9,7 +9,10 @@ import com.cam.app.domain.model.Agent
 import com.cam.app.domain.model.AgentStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import android.util.Log
 import javax.inject.Inject
+
+private const val TAG = "AgentRepository"
 
 class AgentRepositoryImpl @Inject constructor(
     private val agentDao: AgentDao,
@@ -42,13 +45,17 @@ class AgentRepositoryImpl @Inject constructor(
                 } ?: emptyList()
                 agentDao.insertAgents(agents)
             }
-        } catch (_: Exception) { }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to refresh agents from server", e)
+        }
     }
 
     override suspend fun registerAgent(id: String, name: String, projectPath: String?) {
         try {
             apiService.registerAgent(RegisterAgentRequest(id, name, projectPath))
-        } catch (_: Exception) { }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to register agent $id", e)
+        }
     }
 
     private fun AgentEntity.toDomain() = Agent(
