@@ -1,6 +1,6 @@
-const admin = require('firebase-admin');
 const { getDb } = require('./db/schema');
 
+let admin = null;
 let initialized = false;
 
 function initFcm() {
@@ -11,6 +11,7 @@ function initFcm() {
     return;
   }
   try {
+    admin = require('firebase-admin');
     const serviceAccount = require(serviceAccountPath);
     admin.initializeApp({
       credential: admin.credential.cert(serviceAccount),
