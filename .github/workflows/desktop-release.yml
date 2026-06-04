@@ -21,7 +21,7 @@ jobs:
         run: |
           cd desktop/src-tauri/target/release/bundle
           sha256sum **/*.msi **/*.exe > SHA256SUMS.txt 2>/dev/null || true
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: |
             desktop/src-tauri/target/release/bundle/msi/*.msi
