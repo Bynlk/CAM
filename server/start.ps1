@@ -4,11 +4,14 @@
 
 param(
     [int]$Port = 3900,
-    [string]$Token = "cam-local-test-2026",
+    [string]$Token = "",
     [string]$Bind = "127.0.0.1"
 )
 
 $env:CAM_PORT = $Port
+if ([string]::IsNullOrEmpty($Token)) {
+    $Token = -join ((1..32) | ForEach-Object { '{0:x}' -f (Get-Random -Max 16) })
+}
 $env:CAM_TOKEN = $Token
 $env:CAM_BIND = $Bind
 

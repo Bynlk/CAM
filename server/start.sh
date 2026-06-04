@@ -4,7 +4,7 @@
 # Or:    PORT=8888 TOKEN="my-secret" ./start.sh
 
 CAM_PORT="${CAM_PORT:-3900}"
-CAM_TOKEN="${CAM_TOKEN:-cam-local-test-2026}"
+CAM_TOKEN="${CAM_TOKEN:-$(openssl rand -hex 16 2>/dev/null || echo "cam-$(date +%s)")}"
 CAM_BIND="${CAM_BIND:-0.0.0.0}"
 
 export CAM_PORT CAM_TOKEN CAM_BIND

@@ -12,7 +12,7 @@
 cd server
 npm install
 set CAM_TOKEN=your-secret-token
-set CAM_PORT=3000
+set CAM_PORT=3900
 node src/app.js
 ```
 
@@ -27,7 +27,7 @@ npm install -g pm2-windows-startup
 ### 配置环境变量
 ```bash
 set CAM_TOKEN=your-secret-token
-set CAM_PORT=3000
+set CAM_PORT=3900
 set FIREBASE_SERVICE_ACCOUNT_PATH=C:\path\to\firebase-service-account.json
 ```
 
@@ -60,7 +60,7 @@ npm run install-service
 ```bash
 cd server
 set CAM_TOKEN=your-secret-token
-set CAM_PORT=3000
+set CAM_PORT=3900
 npm run setup-hooks
 ```
 

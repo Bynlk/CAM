@@ -21,7 +21,7 @@ IDLE           →  [RUNNING]
 RUNNING        →  [RETRYING, COMPLETED, ERROR]
 RETRYING       →  [RUNNING, ERROR]
 COMPLETED      →  [IDLE]              // 仅手动重置
-ERROR          →  [IDLE, RUNNING]     // 允许恢复
+ERROR          →  []                  // 终态，需手动重置
 ```
 
 ## 状态图
