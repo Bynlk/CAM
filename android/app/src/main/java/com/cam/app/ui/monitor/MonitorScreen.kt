@@ -67,7 +67,11 @@ fun MonitorScreen(
     AgentSidebar(
         agents = agents,
         currentAgentId = agentId,
-        onAgentSelected = { /* Navigate to different agent */ },
+        onAgentSelected = { selectedAgentId ->
+            navController.navigate("monitor/$selectedAgentId") {
+                popUpTo("monitor/$agentId") { inclusive = true }
+            }
+        },
         drawerState = drawerState
     ) {
         Scaffold(
