@@ -1,9 +1,18 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
+}
+
+val localProperties = Properties().apply {
+    val localPropertiesFile = rootProject.file("local.properties")
+    if (localPropertiesFile.exists()) {
+        load(localPropertiesFile.inputStream())
+    }
 }
 
 android {
@@ -23,9 +32,11 @@ android {
     signingConfigs {
         create("release") {
             storeFile = file("cam-release.jks")
-            storePassword = "cam123456"
+            storePassword = localProperties.getProperty("keystorePassword")
+                ?: System.getenv("CAM_KEYSTORE_PASSWORD") ?: ""
             keyAlias = "cam"
-            keyPassword = "cam123456"
+            keyPassword = localProperties.getProperty("keyPassword")
+                ?: System.getenv("CAM_KEY_PASSWORD") ?: ""
         }
     }
 

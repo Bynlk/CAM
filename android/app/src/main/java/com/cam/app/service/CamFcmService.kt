@@ -9,7 +9,6 @@ import androidx.core.app.NotificationCompat
 import com.cam.app.MainActivity
 import com.cam.app.R
 import com.cam.app.data.remote.ApiService
-import com.cam.app.data.remote.dto.RegisterAgentRequest
 import com.cam.app.util.PreferencesManager
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -43,8 +42,7 @@ class CamFcmService : FirebaseMessagingService() {
     private fun registerTokenWithServer(token: String) {
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val body = mapOf("token" to token, "platform" to "android")
-                apiService.registerAgent(RegisterAgentRequest("device", "android", null))
+                apiService.registerDevice(mapOf("token" to token, "platform" to "android"))
             } catch (e: Exception) {
                 Log.e("CamFcmService", "Failed to register FCM token", e)
             }

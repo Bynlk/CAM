@@ -15,6 +15,9 @@ interface ApiService {
     @POST("api/agents/register")
     suspend fun registerAgent(@Body request: RegisterAgentRequest): Response<AgentDto>
 
+    @POST("api/devices/register")
+    suspend fun registerDevice(@Body request: Map<String, String>): Response<Unit>
+
     @GET("api/agents")
     suspend fun getAgents(
         @Query("status") status: String? = null,
