@@ -99,10 +99,3 @@ export const api = {
   registerAgent: (id: string, name: string, projectPath?: string) =>
     httpPost('/api/agents/register', { id, name, projectPath }),
 };
-
-// Backward compatibility — these are no longer needed but kept to avoid breaking imports
-export const legacyApi = {
-  connectServer: (_serverUrl: string, _token: string) => Promise.resolve(true),
-  disconnect: () => Promise.resolve(),
-  startDiscovery: () => Promise.resolve(),
-};

@@ -37,33 +37,3 @@ export function createHeader(): HTMLElement {
 
   return header;
 }
-
-export function updateHeaderConnection(status: 'connected' | 'disconnected' | 'reconnecting'): void {
-  const el = document.getElementById('header-connection');
-  if (!el) return;
-
-  el.className = `header-connection ${status}`;
-
-  const text = document.getElementById('connection-text');
-  if (text) {
-    text.textContent = status === 'connected' ? '已连接' :
-                       status === 'reconnecting' ? '重连中...' : '未连接';
-  }
-}
-
-export function updateHeaderStats(stats: { running: number; completed: number; error: number }): void {
-  const container = document.getElementById('header-stats');
-  if (!container) return;
-
-  const items: string[] = [];
-  if (stats.running > 0) {
-    items.push(`<span class="header-stat running"><span class="header-stat-count">${stats.running}</span> 运行中</span>`);
-  }
-  if (stats.completed > 0) {
-    items.push(`<span class="header-stat completed"><span class="header-stat-count">${stats.completed}</span> 已完成</span>`);
-  }
-  if (stats.error > 0) {
-    items.push(`<span class="header-stat error"><span class="header-stat-count">${stats.error}</span> 错误</span>`);
-  }
-  container.innerHTML = items.join('');
-}
