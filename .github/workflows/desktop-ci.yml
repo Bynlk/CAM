@@ -122,6 +122,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          projectPath: desktop
           tagName: desktop-v__VERSION__
           releaseName: 'Desktop v__VERSION__'
           releaseBody: 'See the assets below to download.'
