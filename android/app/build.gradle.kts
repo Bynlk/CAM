@@ -89,7 +89,9 @@ dependencies {
 
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
-    ksp(libs.room.compiler)
+    ksp(libs.room.compiler) {
+        arg("room.schemaLocation", "$projectDir/schemas")
+    }
 
     implementation(libs.okhttp)
     implementation(libs.okhttp.sse)

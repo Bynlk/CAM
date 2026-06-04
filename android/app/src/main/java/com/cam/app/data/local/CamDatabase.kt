@@ -6,7 +6,7 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [AgentEntity::class, MessageEntity::class],
     version = 1,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class CamDatabase : RoomDatabase() {
     abstract fun agentDao(): AgentDao
