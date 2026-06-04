@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
+const { v4: uuidv4 } = require('uuid');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -44,12 +45,14 @@ const CAM_TOKEN = getOrCreateToken();
 process.env.CAM_TOKEN = CAM_TOKEN;
 
 app.use(helmet());
+app.use((req, _res, next) => { req.id = uuidv4(); next(); });
 const CAM_CORS = process.env.CAM_CORS || '*';
 app.use(cors({
   origin: CAM_CORS === '*' ? '*' : CAM_CORS.split(',').map(s => s.trim()),
   credentials: CAM_CORS !== '*',
 }));
-app.use(morgan('short'));
+morgan.token('id', (req) => req.id || '-');
+app.use(morgan(':id :method :url :status :response-time ms'));
 app.use(express.json({ limit: '1mb' }));
 
 // Public routes
