@@ -67,8 +67,6 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-    override fun onCleared() {
-        super.onCleared()
-        sseClient.disconnect()
-    }
+    // Note: SSE client lifecycle is managed at Application level,
+    // not disconnected here to avoid killing shared connection.
 }
