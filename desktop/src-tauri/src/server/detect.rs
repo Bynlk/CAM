@@ -8,6 +8,7 @@ pub struct DetectedProcess {
 }
 
 #[derive(Debug, Deserialize)]
+#[cfg(target_os = "windows")]
 struct WmiProcess {
     #[serde(rename = "ProcessId")]
     process_id: u64,
