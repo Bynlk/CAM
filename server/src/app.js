@@ -47,7 +47,7 @@ app.use(helmet());
 const CAM_CORS = process.env.CAM_CORS || '*';
 app.use(cors({
   origin: CAM_CORS === '*' ? '*' : CAM_CORS.split(',').map(s => s.trim()),
-  credentials: true,
+  credentials: CAM_CORS !== '*',
 }));
 app.use(morgan('short'));
 app.use(express.json({ limit: '1mb' }));
@@ -57,7 +57,7 @@ app.use('/', healthRouter);
 
 // Public config endpoint (no auth) for desktop auto-discovery
 app.get('/api/config', (req, res) => {
-  res.json({ port: PORT, token: CAM_TOKEN, bind: BIND });
+  res.json({ port: PORT, bind: BIND });
 });
 
 // Public connect-info endpoint for QR code generation
@@ -75,7 +75,6 @@ app.get('/api/connect-info', (req, res) => {
   }
   res.json({
     url: `http://${lanIp}:${PORT}`,
-    token: CAM_TOKEN,
     version: '1.0',
   });
 });

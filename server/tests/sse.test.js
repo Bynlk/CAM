@@ -221,7 +221,7 @@ describe('SSE Integration', () => {
     });
     expect(res.status).toBe(200);
     expect(res.data.url).toBeDefined();
-    expect(res.data.token).toBeDefined();
+    expect(res.data.token).toBeUndefined();
     expect(res.data.version).toBe('1.0');
   });
 });

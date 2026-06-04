@@ -1,7 +1,7 @@
 function authMiddleware(req, res, next) {
   const token = process.env.CAM_TOKEN;
   if (!token) {
-    return next(); // No token configured, allow all
+    return res.status(500).json({ error: 'Server misconfigured: no auth token' });
   }
 
   const authHeader = req.headers.authorization;
