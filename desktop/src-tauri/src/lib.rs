@@ -104,7 +104,8 @@ pub fn run() {
                         port_path.push("port");
                         let _ = std::fs::write(&port_path, port.to_string());
 
-                        // Setup Claude Code hooks
+                        // Cleanup stale hooks from previous crash, then setup fresh ones
+                        let _ = server::hook_setup::cleanup_hooks();
                         if let Err(e) = server::hook_setup::setup_hooks(port, &token_clone) {
                             tracing::warn!("Hooks setup failed: {}", e);
                         }

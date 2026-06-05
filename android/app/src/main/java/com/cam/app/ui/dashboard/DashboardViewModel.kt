@@ -32,6 +32,9 @@ class DashboardViewModel @Inject constructor(
     private val _connectionState = MutableStateFlow(SseClient.ConnectionState.DISCONNECTED)
     val connectionState: StateFlow<SseClient.ConnectionState> = _connectionState.asStateFlow()
 
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
     init {
         viewModelScope.launch {
             agentRepository.refreshAgents()
@@ -62,9 +65,17 @@ class DashboardViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             _isLoading.value = true
-            agentRepository.refreshAgents()
+            try {
+                agentRepository.refreshAgents()
+            } catch (e: Exception) {
+                _error.value = "刷新失败: ${e.message}"
+            }
             _isLoading.value = false
         }
+    }
+
+    fun clearError() {
+        _error.value = null
     }
 
     // Note: SSE client lifecycle is managed at Application level,
