@@ -113,8 +113,45 @@ export function createDashboard(): HTMLElement {
   // Load data
   loadAgents();
 
-  // Refresh every 10s
-  const refreshTimer = setInterval(loadAgents, 10000);
+  // Refresh every 10s, paused when SSE is connected
+  let refreshTimer: ReturnType<typeof setInterval> | null = setInterval(loadAgents, 10000);
+  let sseConnected = false;
+
+  function startPolling(): void {
+    if (!refreshTimer && !sseConnected && document.visibilityState === 'visible') {
+      refreshTimer = setInterval(loadAgents, 10000);
+    }
+  }
+
+  function stopPolling(): void {
+    if (refreshTimer) {
+      clearInterval(refreshTimer);
+      refreshTimer = null;
+    }
+  }
+
+  // Listen for SSE connection status
+  const handleConnectionChange = (e: Event): void => {
+    const status = (e as CustomEvent).detail;
+    sseConnected = status?.connected === true;
+    if (sseConnected) {
+      stopPolling();
+    } else {
+      startPolling();
+    }
+  };
+
+  // Pause polling when tab is hidden
+  const handleVisibilityChange = (): void => {
+    if (document.visibilityState === 'hidden') {
+      stopPolling();
+    } else if (!sseConnected) {
+      startPolling();
+    }
+  };
+
+  document.addEventListener('connection-change', handleConnectionChange);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
 
   // Listen for SSE updates
   const handleAgentUpdate = (e: Event) => {
@@ -138,8 +175,10 @@ export function createDashboard(): HTMLElement {
   // Cleanup on removal
   const observer = new MutationObserver(() => {
     if (!document.body.contains(container)) {
-      clearInterval(refreshTimer);
+      stopPolling();
       document.removeEventListener('agent-update', handleAgentUpdate);
+      document.removeEventListener('connection-change', handleConnectionChange);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       observer.disconnect();
     }
   });
