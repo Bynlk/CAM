@@ -39,7 +39,6 @@ class MonitorViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             _agent.value = agentRepository.getAgent(agentId)
-            loadHistory()
         }
         observeSse()
     }
