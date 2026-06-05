@@ -46,6 +46,14 @@ process.env.CAM_TOKEN = CAM_TOKEN;
 
 app.use(helmet());
 app.use((req, _res, next) => { req.id = uuidv4(); next(); });
+app.use((req, res, next) => {
+  req.setTimeout(30000, () => {
+    if (!res.headersSent) {
+      res.status(408).json({ error: 'Request timeout' });
+    }
+  });
+  next();
+});
 const CAM_CORS = process.env.CAM_CORS || '*';
 app.use(cors({
   origin: CAM_CORS === '*' ? '*' : CAM_CORS.split(',').map(s => s.trim()),
