@@ -49,3 +49,4 @@ jobs:
           name: debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           retention-days: 7
+        if: github.event_name == 'push'

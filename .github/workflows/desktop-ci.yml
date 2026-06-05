@@ -71,6 +71,7 @@ jobs:
   tauri-build:
     name: Tauri Build (${{ matrix.platform }})
     needs: [frontend-check, rust-check]
+    if: startsWith(github.ref, 'refs/tags/')
     strategy:
       fail-fast: false
       matrix:
@@ -118,10 +119,6 @@ jobs:
 
       - run: npm ci
 
-      - name: Build Tauri app
-        run: npx tauri build
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -133,4 +130,3 @@ jobs:
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.platform == 'macos-latest' && '--target universal-apple-darwin' || '' }}
-        if: startsWith(github.ref, 'refs/tags/')
