@@ -48,7 +48,15 @@ object AppModule {
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .addInterceptor { chain ->
-                val request = chain.request().newBuilder()
+                val original = chain.request()
+                val baseUrl = preferencesManager.serverUrl.ifEmpty { "http://localhost:3900/" }.trimEnd('/')
+                val newUrl = original.url.newBuilder()
+                    .scheme(okhttp3.HttpUrl.parse(baseUrl)?.scheme() ?: "http")
+                    .host(okhttp3.HttpUrl.parse(baseUrl)?.host() ?: "localhost")
+                    .port(okhttp3.HttpUrl.parse(baseUrl)?.port() ?: 3900)
+                    .build()
+                val request = original.newBuilder()
+                    .url(newUrl)
                     .header("Authorization", "Bearer ${preferencesManager.token}")
                     .build()
                 chain.proceed(request)
@@ -64,9 +72,9 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideRetrofit(okHttpClient: OkHttpClient, gson: Gson, preferencesManager: PreferencesManager): Retrofit =
+    fun provideRetrofit(okHttpClient: OkHttpClient, gson: Gson): Retrofit =
         Retrofit.Builder()
-            .baseUrl(preferencesManager.serverUrl.ifEmpty { "http://localhost:3000/" })
+            .baseUrl("http://localhost:3900/") // Dummy base URL, interceptor replaces it
             .client(okHttpClient)
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
