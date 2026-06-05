@@ -85,7 +85,8 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): CamDatabase =
         Room.databaseBuilder(context, CamDatabase::class.java, "cam.db")
-            .fallbackToDestructiveMigration()
+            // Add migrations here before schema changes
+            // .addMigrations(MIGRATION_1_2)
             .build()
 
     @Provides fun provideAgentDao(db: CamDatabase): AgentDao = db.agentDao()
