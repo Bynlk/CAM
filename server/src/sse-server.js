@@ -1,5 +1,6 @@
 const clients = new Map(); // agentId -> Set of { res, id }
 let clientIdCounter = 0;
+let eventIdCounter = 0;
 const MAX_SSE_CLIENTS = 100;
 
 function addClient(res, agentId = null) {
@@ -27,7 +28,8 @@ function addClient(res, agentId = null) {
 }
 
 function broadcast(event, data, targetAgentId = null) {
-  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const eventId = ++eventIdCounter;
+  const payload = `event: ${event}\nid: ${eventId}\nretry: 5000\ndata: ${JSON.stringify(data)}\n\n`;
   const targets = new Set();
 
   // Add clients subscribed to specific agent

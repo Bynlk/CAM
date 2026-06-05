@@ -43,13 +43,6 @@ export function formatDuration(ms: number): string {
 }
 
 /**
- * Truncate text to max length with ellipsis.
- */
-export function truncate(text: string, maxLen: number): string {
-  return text.length > maxLen ? text.slice(0, maxLen) + '...' : text;
-}
-
-/**
  * Agent status to Chinese label mapping.
  */
 export function statusLabel(status: string): string {
