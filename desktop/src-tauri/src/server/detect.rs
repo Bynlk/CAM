@@ -81,9 +81,12 @@ async fn detect_windows() -> Vec<DetectedProcess> {
         // UTF-8 with BOM
         String::from_utf8_lossy(&raw[3..]).to_string()
     } else if raw.len() >= 4 && raw.len() % 2 == 0 {
-        // Likely UTF-16 LE without BOM (PowerShell pipe default)
-        let first_char = u16::from_le_bytes([raw[0], raw[1]]);
-        if first_char < 256 {
+        // Heuristic: check if null bytes appear predominantly in odd positions
+        // (typical for UTF-16 LE encoding of ASCII-range text)
+        let nulls_in_odd = raw.iter().skip(1).step_by(2).filter(|&&b| b == 0).count();
+        let total_pairs = raw.len() / 2;
+        let is_likely_utf16 = total_pairs > 0 && nulls_in_odd * 100 / total_pairs > 50;
+        if is_likely_utf16 {
             let u16_slice: Vec<u16> = raw
                 .chunks_exact(2)
                 .map(|c| u16::from_le_bytes([c[0], c[1]]))

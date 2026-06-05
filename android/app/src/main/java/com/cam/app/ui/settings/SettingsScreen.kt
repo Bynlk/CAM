@@ -29,6 +29,7 @@ fun SettingsScreen(
 ) {
     val serverUrl by viewModel.serverUrl.collectAsState()
     val token by viewModel.token.collectAsState()
+    val error by viewModel.error.collectAsState()
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Settings") }) }
@@ -67,6 +68,14 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Save & Connect")
+            }
+            if (error != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = error!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(

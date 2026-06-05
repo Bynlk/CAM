@@ -1,6 +1,6 @@
 {
   "name": "cam-server",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "CAM - Claude Agent Monitor relay service",
   "main": "src/app.js",
   "scripts": {
