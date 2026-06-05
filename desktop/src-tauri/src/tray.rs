@@ -27,12 +27,13 @@ pub fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             "quit" => {
-                // Cleanup port file
+                // Cleanup port file and hooks
                 if let Some(mut port_path) = dirs::home_dir() {
                     port_path.push(".cam");
                     port_path.push("port");
                     let _ = std::fs::remove_file(&port_path);
                 }
+                let _ = crate::server::hook_setup::cleanup_hooks();
                 app.exit(0);
             }
             _ => {}

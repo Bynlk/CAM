@@ -237,13 +237,17 @@ pub fn register_detected_agents(
 
         // Check if agent already exists — refresh heartbeat to keep it alive
         if let Some(existing) = get_agent(conn, &agent_id) {
-            let _ = heartbeat(conn, &agent_id);
+            if let Err(e) = heartbeat(conn, &agent_id) {
+                tracing::warn!("Failed to update heartbeat for {}: {}", agent_id, e);
+            }
             // If it was ERROR (stale), revive it to RUNNING
             if existing.status == AgentStatusEnum::Error {
-                let _ = conn.execute(
+                if let Err(e) = conn.execute(
                     "UPDATE agents SET status = 'RUNNING', updated_at = ?1 WHERE id = ?2",
                     params![now_ms(), agent_id],
-                );
+                ) {
+                    tracing::warn!("Failed to revive agent {}: {}", agent_id, e);
+                }
                 tracing::info!("Revived stale detected agent: {} (PID {})", existing.name, proc.pid);
             }
             continue;
