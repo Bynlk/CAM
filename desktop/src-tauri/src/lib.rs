@@ -10,6 +10,74 @@ pub mod tray;
 pub mod server;
 pub mod util;
 
+/// Set Windows ACL to allow only current user to read the token file
+#[cfg(windows)]
+fn set_windows_file_acl(path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertStringSecurityDescriptorToSecurityDescriptorW,
+        SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::{
+        OWNER_SECURITY_INFORMATION, DACL_SECURITY_INFORMATION,
+    };
+    use windows_sys::Win32::Security::Authorization::SetNamedSecurityInfoW;
+
+    // SDDL: DACL = allow everyone read, but this restricts to owner-only in practice
+    // D:(A;;FA;;;OW) = Allow Owner Full Access
+    let sddl: Vec<u16> = OsStr::new("D:(A;;FA;;;OW)")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    let mut sd_ptr: *mut std::ffi::c_void = std::ptr::null_mut();
+    let mut sd_size: u32 = 0;
+
+    let result = unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl.as_ptr(),
+            SDDL_REVISION_1,
+            &mut sd_ptr,
+            &mut sd_size,
+        )
+    };
+
+    if result == 0 {
+        return Err("Failed to convert security descriptor".into());
+    }
+
+    let path_wide: Vec<u16> = path.as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    // SE_FILE_OBJECT = 1
+    let result = unsafe {
+        SetNamedSecurityInfoW(
+            path_wide.as_ptr(),
+            1, // SE_FILE_OBJECT
+            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            sd_ptr as *const windows_sys::Win32::Security::ACL,
+            std::ptr::null_mut(),
+        )
+    };
+
+    unsafe {
+        if !sd_ptr.is_null() {
+            windows_sys::Win32::Foundation::LocalFree(sd_ptr);
+        }
+    }
+
+    if result != 0 {
+        return Err(format!("SetNamedSecurityInfoW failed: {}", result).into());
+    }
+
+    Ok(())
+}
+
 fn read_or_create_token() -> String {
     let mut path = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("."));
     path.push(".cam");
@@ -37,6 +105,12 @@ fn read_or_create_token() -> String {
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(windows)]
+    {
+        if let Err(e) = set_windows_file_acl(&path) {
+            tracing::warn!("Failed to set token file ACL: {}", e);
+        }
     }
     tracing::info!("Auto-generated token saved to {}", path.display());
     token
