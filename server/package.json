@@ -22,7 +22,7 @@
     "uuid": "^10.0.0"
   },
   "optionalDependencies": {
-    "firebase-admin": "^13.10.0",
+    "firebase-admin": "^14.0.0",
     "node-windows": "^1.0.0-beta.8"
   },
   "devDependencies": {
