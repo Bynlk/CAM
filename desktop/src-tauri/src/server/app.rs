@@ -63,6 +63,7 @@ pub fn build_router(state: ServerState) -> Router {
         format!("http://127.0.0.1:{}", state.port).parse::<axum::http::HeaderValue>().unwrap(),
         "tauri://localhost".parse::<axum::http::HeaderValue>().unwrap(),
         "https://tauri.localhost".parse::<axum::http::HeaderValue>().unwrap(),
+        "http://localhost:1420".parse::<axum::http::HeaderValue>().unwrap(),
     ];
     let cors = CorsLayer::new()
         .allow_origin(allowed_origins)
@@ -79,9 +80,9 @@ pub fn build_router(state: ServerState) -> Router {
         // Protected routes
         .route("/api/agents/register", post(routes::register_agent))
         .route("/api/agents", get(routes::get_agents))
-        .route("/api/agents/:id", get(routes::get_agent))
-        .route("/api/agents/:id/messages", get(routes::get_messages))
-        .route("/api/agents/:id/heartbeat", post(routes::heartbeat))
+        .route("/api/agents/{id}", get(routes::get_agent))
+        .route("/api/agents/{id}/messages", get(routes::get_messages))
+        .route("/api/agents/{id}/heartbeat", post(routes::heartbeat))
         .route("/api/stream", get(routes::sse_stream))
         .route("/api/hook", post(routes::handle_hook))
         .route("/api/hooks/setup", post(routes::hooks_setup))

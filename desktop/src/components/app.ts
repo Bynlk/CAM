@@ -1,5 +1,5 @@
 import { router } from '../router';
-import { initServerConnection } from '../api';
+import { initServerConnection, api } from '../api';
 import { subscribeToEvents } from '../events';
 import { createHeader } from './header';
 import { createConnectionBanner, showConnectionBanner, hideConnectionBanner } from './connection-banner';
@@ -76,11 +76,10 @@ export async function initApp() {
     onMessage: (msg) => {
       document.dispatchEvent(new CustomEvent('new-message', { detail: msg }));
     },
-    onNotification: (payload: { title: string; body: string }) => {
-      sendNotification({
-        title: payload.title,
-        body: payload.body,
-      });
+    onNotification: async (payload: { title: string; body: string }) => {
+      const settings = await api.loadSettings();
+      if (settings.notificationsEnabled === false) return;
+      sendNotification({ title: payload.title, body: payload.body });
     },
   });
 
