@@ -32,7 +32,7 @@ export async function initServerConnection(): Promise<{ port: number; token: str
         return { port: config.port, token: _token };
       }
     } catch {
-      // Server not ready yet
+      console.warn('[API] Server not ready, retrying...');
     }
     await new Promise(r => setTimeout(r, 500));
   }
@@ -47,33 +47,49 @@ function authHeaders(): Record<string, string> {
 }
 
 async function httpGet<T>(path: string): Promise<T> {
-  const resp = await fetch(`${_baseUrl}${path}`, { headers: authHeaders() });
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => '');
-    throw new Error(`HTTP ${resp.status}: ${text.slice(0, 200)}`);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const resp = await fetch(`${_baseUrl}${path}`, {
+      headers: authHeaders(),
+      signal: controller.signal,
+    });
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '');
+      throw new Error(`HTTP ${resp.status}: ${text.slice(0, 200)}`);
+    }
+    const contentType = resp.headers.get('content-type');
+    if (!contentType?.includes('application/json')) {
+      throw new Error(`Unexpected response type: ${contentType}`);
+    }
+    return resp.json();
+  } finally {
+    clearTimeout(timer);
   }
-  const contentType = resp.headers.get('content-type');
-  if (!contentType?.includes('application/json')) {
-    throw new Error(`Unexpected response type: ${contentType}`);
-  }
-  return resp.json();
 }
 
 async function httpPost<T>(path: string, body?: unknown): Promise<T> {
-  const resp = await fetch(`${_baseUrl}${path}`, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => '');
-    throw new Error(`HTTP ${resp.status}: ${text.slice(0, 200)}`);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const resp = await fetch(`${_baseUrl}${path}`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '');
+      throw new Error(`HTTP ${resp.status}: ${text.slice(0, 200)}`);
+    }
+    const contentType = resp.headers.get('content-type');
+    if (!contentType?.includes('application/json')) {
+      throw new Error(`Unexpected response type: ${contentType}`);
+    }
+    return resp.json();
+  } finally {
+    clearTimeout(timer);
   }
-  const contentType = resp.headers.get('content-type');
-  if (!contentType?.includes('application/json')) {
-    throw new Error(`Unexpected response type: ${contentType}`);
-  }
-  return resp.json();
 }
 
 export const api = {

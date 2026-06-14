@@ -8,12 +8,13 @@ interface SSECallbacks {
   onNotification?: (payload: { title: string; body: string }) => void;
 }
 
-let eventSource: EventSource | null = null;
-let disposed = false;
-let retryCount = 0;
 const MAX_RETRIES = 50;
 
 export function subscribeToEvents(callbacks: SSECallbacks): () => Promise<void> {
+  let eventSource: EventSource | null = null;
+  let disposed = false;
+  let retryCount = 0;
+
   function connect(): void {
     if (disposed) return;
 
@@ -38,7 +39,7 @@ export function subscribeToEvents(callbacks: SSECallbacks): () => Promise<void> 
       try {
         const msg = JSON.parse((e as MessageEvent).data) as Message;
         callbacks.onMessage?.(msg);
-      } catch { /* malformed SSE data */ }
+      } catch (e) { console.warn('[SSE] Failed to parse message event:', e); }
     });
 
     eventSource.addEventListener('agent_update', (e) => {
@@ -54,7 +55,7 @@ export function subscribeToEvents(callbacks: SSECallbacks): () => Promise<void> 
             body: status === 'COMPLETED' ? '任务已完成' : '任务执行出错，请检查',
           });
         }
-      } catch { /* malformed SSE data */ }
+      } catch (e) { console.warn('[SSE] Failed to parse agent_update event:', e); }
     });
 
     eventSource.onerror = () => {

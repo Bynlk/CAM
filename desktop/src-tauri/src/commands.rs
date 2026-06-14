@@ -34,11 +34,24 @@ pub async fn get_connection_status(state: State<'_, AppState>) -> Result<Connect
     let port = *state.server_port.lock().map_err(|e| e.to_string())?;
     let token = state.server_state.lock().map_err(|e| e.to_string())?
         .as_ref().map(|s| s.token.clone()).unwrap_or_default();
+
+    let agent_count = {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        match db.as_ref() {
+            Some(conn) => {
+                server::agent::get_agents(conn, None, 1000, 0)
+                    .map(|r| r.agents.len() as i32)
+                    .unwrap_or(0)
+            }
+            None => 0,
+        }
+    };
+
     Ok(ConnectionStatus {
         connected: true,
         server_url: format!("http://localhost:{}", port),
         reconnecting: false,
-        agent_count: 0,
+        agent_count,
         token: Some(token),
     })
 }
@@ -64,7 +77,17 @@ pub async fn load_settings_cmd() -> Result<Settings, String> {
 
 #[tauri::command]
 #[allow(dead_code)]
-pub async fn send_notification(title: String, body: String) -> Result<(), String> {
-    tracing::info!("Notification: {} - {}", title, body);
+pub async fn send_notification(
+    app: tauri::AppHandle,
+    title: String,
+    body: String,
+) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification()
+        .builder()
+        .title(&title)
+        .body(&body)
+        .show()
+        .map_err(|e| e.to_string())?;
     Ok(())
 }

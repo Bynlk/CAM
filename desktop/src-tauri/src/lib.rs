@@ -168,6 +168,155 @@ fn read_or_create_token() -> String {
     token
 }
 
+fn init_database(app_state: &state::AppState) {
+    match db::init_db() {
+        Ok(conn) => {
+            let mut db = app_state.db.lock().unwrap_or_else(|e| {
+                tracing::warn!("Mutex poisoned, recovering: {}", e);
+                e.into_inner()
+            });
+            *db = Some(conn);
+            tracing::info!("Database initialized");
+        }
+        Err(e) => {
+            tracing::error!("Failed to init database: {}", e);
+        }
+    }
+}
+
+fn start_heartbeat_monitor(db: std::sync::Arc<std::sync::Mutex<Option<rusqlite::Connection>>>) {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
+        let mut scan_tick = 0u32;
+        loop {
+            interval.tick().await;
+
+            // Heartbeat check (lock scope)
+            {
+                let db = db.lock().unwrap_or_else(|e| {
+                    tracing::warn!("Mutex poisoned, recovering: {}", e);
+                    e.into_inner()
+                });
+                if let Some(conn) = db.as_ref() {
+                    let count = server::agent::check_heartbeats(conn);
+                    if count > 0 {
+                        tracing::debug!("Marked {} stale agents as ERROR", count);
+                    }
+                }
+            }
+
+            // Rescan processes every 20s (4 ticks) — must be < 30s heartbeat timeout
+            scan_tick += 1;
+            if scan_tick >= 4 {
+                scan_tick = 0;
+                let detected = server::detect::detect_running_claude_processes().await;
+                if !detected.is_empty() {
+                    let db = db.lock().unwrap_or_else(|e| {
+                        tracing::warn!("Mutex poisoned, recovering: {}", e);
+                        e.into_inner()
+                    });
+                    if let Some(conn) = db.as_ref() {
+                        let new_agents = server::agent::register_detected_agents(conn, &detected);
+                        if !new_agents.is_empty() {
+                            tracing::info!("Rescan: found {} new Claude Code process(es)", new_agents.len());
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+fn start_message_cleanup(db: std::sync::Arc<std::sync::Mutex<Option<rusqlite::Connection>>>) {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(3600));
+        loop {
+            interval.tick().await;
+            let db = db.lock().unwrap_or_else(|e| {
+                tracing::warn!("Mutex poisoned, recovering: {}", e);
+                e.into_inner()
+            });
+            if let Some(conn) = db.as_ref() {
+                let count = server::agent::cleanup_old_messages(conn);
+                if count > 0 {
+                    tracing::debug!("Cleaned up {} old messages", count);
+                }
+                let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
+            }
+        }
+    });
+}
+
+fn start_initial_process_scan(db: std::sync::Arc<std::sync::Mutex<Option<rusqlite::Connection>>>) {
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        let detected = server::detect::detect_running_claude_processes().await;
+        if !detected.is_empty() {
+            let db = db.lock().unwrap_or_else(|e| {
+                tracing::warn!("Mutex poisoned, recovering: {}", e);
+                e.into_inner()
+            });
+            if let Some(conn) = db.as_ref() {
+                let agents = server::agent::register_detected_agents(conn, &detected);
+                if !agents.is_empty() {
+                    tracing::info!("Detected {} running Claude Code process(es)", agents.len());
+                }
+            }
+        }
+    });
+}
+
+fn start_http_server(app_state: &state::AppState, token: String, initial_port: u16) {
+    let db_arc = app_state.db.clone();
+    let token_clone = token.clone();
+    let server_state_handle = app_state.server_state.clone();
+    let server_port_handle = app_state.server_port.clone();
+    let shutdown_handle = app_state.shutdown_tx.clone();
+    let db_for_hb = app_state.db.clone();
+    let db_for_cleanup = app_state.db.clone();
+    let db_for_scan = app_state.db.clone();
+
+    tauri::async_runtime::spawn(async move {
+        let server_state = server::ServerState::new(db_arc, token_clone.clone(), initial_port);
+
+        match server::app::start_server(initial_port, server_state.clone()).await {
+            Ok((port, tx)) => {
+                tracing::info!("Embedded HTTP server started on port {}", port);
+                *server_state_handle.lock().unwrap_or_else(|e| {
+                    tracing::warn!("Mutex poisoned, recovering: {}", e);
+                    e.into_inner()
+                }) = Some(server_state);
+                *server_port_handle.lock().unwrap_or_else(|e| {
+                    tracing::warn!("Mutex poisoned, recovering: {}", e);
+                    e.into_inner()
+                }) = port;
+                *shutdown_handle.lock().unwrap_or_else(|e| {
+                    tracing::warn!("Mutex poisoned, recovering: {}", e);
+                    e.into_inner()
+                }) = Some(tx);
+
+                // Write port to ~/.cam/port for hooks to use
+                let mut port_path = dirs::home_dir().unwrap_or_default();
+                port_path.push(".cam");
+                port_path.push("port");
+                let _ = std::fs::write(&port_path, port.to_string());
+
+                // Setup Claude Code hooks
+                if let Err(e) = server::hook_setup::setup_hooks(port, &token_clone) {
+                    tracing::warn!("Hooks setup failed: {}", e);
+                }
+
+                start_initial_process_scan(db_for_scan);
+                start_heartbeat_monitor(db_for_hb);
+                start_message_cleanup(db_for_cleanup);
+            }
+            Err(e) => {
+                tracing::error!("Failed to start embedded HTTP server: {}", e);
+            }
+        }
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -184,154 +333,10 @@ pub fn run() {
         ])
         .setup(|app| {
             tray::setup_tray(app)?;
-
             let app_state = app.state::<state::AppState>();
-
-            // Initialize database
-            match db::init_db() {
-                Ok(conn) => {
-                    let mut db = app_state.db.lock().unwrap_or_else(|e| {
-                    tracing::warn!("Mutex poisoned, recovering: {}", e);
-                    e.into_inner()
-                });
-                    *db = Some(conn);
-                    tracing::info!("Database initialized");
-                }
-                Err(e) => {
-                    tracing::error!("Failed to init database: {}", e);
-                }
-            }
-
-            // Read or create token
+            init_database(&app_state);
             let token = read_or_create_token();
-            let initial_port = 3900u16;
-
-            // Start embedded HTTP server
-            let db_arc = app_state.db.clone();
-            let token_clone = token.clone();
-            let server_state_handle = app_state.server_state.clone();
-            let server_port_handle = app_state.server_port.clone();
-            let shutdown_handle = app_state.shutdown_tx.clone();
-            let db_for_hb = app_state.db.clone();
-            let db_for_cleanup = app_state.db.clone();
-            let db_for_scan = app_state.db.clone();
-
-            tauri::async_runtime::spawn(async move {
-                let server_state = server::ServerState::new(db_arc, token_clone.clone(), initial_port);
-
-                match server::app::start_server(initial_port, server_state.clone()).await {
-                    Ok((port, tx)) => {
-                        tracing::info!("Embedded HTTP server started on port {}", port);
-                        *server_state_handle.lock().unwrap_or_else(|e| {
-                            tracing::warn!("Mutex poisoned, recovering: {}", e);
-                            e.into_inner()
-                        }) = Some(server_state);
-                        *server_port_handle.lock().unwrap_or_else(|e| {
-                            tracing::warn!("Mutex poisoned, recovering: {}", e);
-                            e.into_inner()
-                        }) = port;
-                        *shutdown_handle.lock().unwrap_or_else(|e| {
-                            tracing::warn!("Mutex poisoned, recovering: {}", e);
-                            e.into_inner()
-                        }) = Some(tx);
-
-                        // Write port to ~/.cam/port for hooks to use
-                        let mut port_path = dirs::home_dir().unwrap_or_default();
-                        port_path.push(".cam");
-                        port_path.push("port");
-                        let _ = std::fs::write(&port_path, port.to_string());
-
-                        // Setup Claude Code hooks
-                        if let Err(e) = server::hook_setup::setup_hooks(port, &token_clone) {
-                            tracing::warn!("Hooks setup failed: {}", e);
-                        }
-
-                        // Initial process scan after 3s
-                        tokio::spawn(async move {
-                            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-                            let detected = server::detect::detect_running_claude_processes().await;
-                            if !detected.is_empty() {
-                                let db = db_for_scan.lock().unwrap_or_else(|e| {
-                                    tracing::warn!("Mutex poisoned, recovering: {}", e);
-                                    e.into_inner()
-                                });
-                                if let Some(conn) = db.as_ref() {
-                                    let agents = server::agent::register_detected_agents(conn, &detected);
-                                    if !agents.is_empty() {
-                                        tracing::info!("Detected {} running Claude Code process(es)", agents.len());
-                                    }
-                                }
-                            }
-                        });
-
-                        // Start heartbeat monitor (check every 5s) + periodic process rescan (every 30s)
-                        tokio::spawn(async move {
-                            let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
-                            let mut scan_tick = 0u32;
-                            loop {
-                                interval.tick().await;
-
-                                // Heartbeat check (lock scope)
-                                {
-                                    let db = db_for_hb.lock().unwrap_or_else(|e| {
-                                        tracing::warn!("Mutex poisoned, recovering: {}", e);
-                                        e.into_inner()
-                                    });
-                                    if let Some(conn) = db.as_ref() {
-                                        let count = server::agent::check_heartbeats(conn);
-                                        if count > 0 {
-                                            tracing::debug!("Marked {} stale agents as ERROR", count);
-                                        }
-                                    }
-                                }
-
-                                // Rescan processes every 20s (4 ticks) — must be < 30s heartbeat timeout
-                                scan_tick += 1;
-                                if scan_tick >= 4 {
-                                    scan_tick = 0;
-                                    let detected = server::detect::detect_running_claude_processes().await;
-                                    if !detected.is_empty() {
-                                        let db = db_for_hb.lock().unwrap_or_else(|e| {
-                                            tracing::warn!("Mutex poisoned, recovering: {}", e);
-                                            e.into_inner()
-                                        });
-                                        if let Some(conn) = db.as_ref() {
-                                            let new_agents = server::agent::register_detected_agents(conn, &detected);
-                                            if !new_agents.is_empty() {
-                                                tracing::info!("Rescan: found {} new Claude Code process(es)", new_agents.len());
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        });
-
-                        // Start old message cleanup (every hour)
-                        tokio::spawn(async move {
-                            let mut interval = tokio::time::interval(std::time::Duration::from_secs(3600));
-                            loop {
-                                interval.tick().await;
-                                let db = db_for_cleanup.lock().unwrap_or_else(|e| {
-                                    tracing::warn!("Mutex poisoned, recovering: {}", e);
-                                    e.into_inner()
-                                });
-                                if let Some(conn) = db.as_ref() {
-                                    let count = server::agent::cleanup_old_messages(conn);
-                                    if count > 0 {
-                                        tracing::debug!("Cleaned up {} old messages", count);
-                                    }
-                                    // WAL checkpoint to prevent unbounded growth
-                                    let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
-                                }
-                            }
-                        });
-                    }
-                    Err(e) => {
-                        tracing::error!("Failed to start embedded HTTP server: {}", e);
-                    }
-                }
-            });
-
+            start_http_server(&app_state, token, 3900);
             Ok(())
         })
         .on_window_event(|_window, event| {

@@ -142,11 +142,11 @@ export function createSettings(): HTMLElement {
           qrContainer.innerHTML = '';
           qrContainer.appendChild(canvas);
         } catch (e) {
-          console.warn('QR code generation failed:', e);
+          console.warn('[Settings] QR code generation failed:', e);
         }
-      }).catch((e) => { console.warn('Failed to load connect info:', e); });
+      }).catch((e) => { console.warn('[Settings] Failed to load qrcode library:', e); });
     }
-  }).catch((e) => { console.warn('Failed to load settings:', e); });
+  }).catch((e) => { console.warn('[Settings] QR code render failed:', e); });
 
   return container;
 }

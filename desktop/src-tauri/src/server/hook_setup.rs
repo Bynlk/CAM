@@ -61,7 +61,7 @@ pub fn setup_hooks(port: u16, token: &str) -> Result<(), CamError> {
         .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
 
     let hook_cmd = format!(
-        "node -e \"const http=require('http'),fs=require('fs');let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{{const p=require('path');const b=JSON.stringify({{agentId:p.basename(process.cwd()),event:'HOOK_EVENT',data:JSON.parse(d)}});const r=http.request({{hostname:'localhost',port:{},path:'/api/hook',method:'POST',headers:{{'Content-Type':'application/json','Authorization':'Bearer {}','Content-Length':Buffer.byteLength(b)}}}},()=>{{}});r.on('error',()=>{{}});r.write(b);r.end();}})\"",
+        "node -e \"const http=require('http'),fs=require('fs');let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{{const p=require('path');const b=JSON.stringify({{agentId:p.basename(process.cwd())+'-'+process.pid,event:'HOOK_EVENT',data:JSON.parse(d)}});const r=http.request({{hostname:'localhost',port:{},path:'/api/hook',method:'POST',headers:{{'Content-Type':'application/json','Authorization':'Bearer {}','Content-Length':Buffer.byteLength(b)}}}},()=>{{}});r.on('error',()=>{{}});r.write(b);r.end();}})\"",
         port, token
     );
 

@@ -4,6 +4,8 @@ use axum::{
     middleware,
     routing::{get, post},
 };
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::Mutex;
@@ -41,15 +43,42 @@ impl RateLimiter {
     }
 }
 
+struct IpRateLimiter {
+    limiters: HashMap<IpAddr, RateLimiter>,
+    max_requests: usize,
+    window: std::time::Duration,
+}
+
+impl IpRateLimiter {
+    fn new(max_requests: usize, window: std::time::Duration) -> Self {
+        Self {
+            limiters: HashMap::new(),
+            max_requests,
+            window,
+        }
+    }
+
+    fn check(&mut self, ip: IpAddr) -> bool {
+        let limiter = self.limiters.entry(ip).or_insert_with(|| {
+            RateLimiter::new(self.max_requests, self.window)
+        });
+        limiter.check()
+    }
+}
+
 async fn rate_limit_middleware(
     req: axum::http::Request<axum::body::Body>,
     next: axum::middleware::Next,
 ) -> Result<axum::response::Response, axum::http::StatusCode> {
-    // Extract rate limiter from extensions
-    let limiter = req.extensions().get::<Arc<Mutex<RateLimiter>>>().cloned();
+    let limiter = req.extensions().get::<Arc<Mutex<IpRateLimiter>>>().cloned();
     if let Some(limiter) = limiter {
+        let ip = req.extensions()
+            .get::<axum::extract::ConnectInfo<SocketAddr>>()
+            .map(|c| c.ip())
+            .unwrap_or_else(|| IpAddr::from([127, 0, 0, 1]));
+
         let mut rl = limiter.lock().await;
-        if !rl.check() {
+        if !rl.check(ip) {
             return Err(axum::http::StatusCode::TOO_MANY_REQUESTS);
         }
     }
@@ -70,7 +99,7 @@ pub fn build_router(state: ServerState) -> Router {
         .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
         .allow_headers(tower_http::cors::Any);
 
-    let rate_limiter = Arc::new(Mutex::new(RateLimiter::new(60, std::time::Duration::from_secs(60))));
+    let rate_limiter = Arc::new(Mutex::new(IpRateLimiter::new(60, std::time::Duration::from_secs(60))));
 
     Router::new()
         // Public routes (no auth)
@@ -111,7 +140,7 @@ pub async fn start_server(
     tracing::info!("CAM HTTP server listening on 127.0.0.1:{}", port);
 
     tokio::spawn(async move {
-        axum::serve(listener, router)
+        axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
             .with_graceful_shutdown(async {
                 let _ = shutdown_rx.await;
                 tracing::info!("CAM HTTP server shutting down");
@@ -126,7 +155,7 @@ pub async fn start_server(
 /// Try to bind to port, falling back to 3901-3910 if occupied
 async fn bind_port(initial_port: u16) -> Result<(u16, tokio::net::TcpListener), String> {
     for port in initial_port..=initial_port + 10 {
-        match tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port)).await {
+        match tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port)).await {
             Ok(listener) => return Ok((port, listener)),
             Err(e) => {
                 tracing::warn!("Port {} unavailable: {}", port, e);
