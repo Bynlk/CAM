@@ -1,6 +1,6 @@
 [package]
 name = "cam-desktop"
-version = "1.2.0"
+version = "1.0.0"
 edition = "2021"
 
 [lib]
@@ -17,22 +17,23 @@ tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal", "process"] }
-rusqlite = { version = "0.31", features = ["bundled"] }
+rusqlite = { version = "0.40", features = ["bundled"] }
+chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 dirs = "6"
 axum = { version = "0.8", features = ["macros"] }
+tower = "0.5"
 tower-http = { version = "0.6", features = ["cors"] }
 async-stream = "0.3"
 rand = "0.8"
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = [
-    "Win32_Security",
-    "Win32_Security_Authorization",
-    "Win32_Foundation",
-] }
+subtle = "2"
 
 [dev-dependencies]
+wiremock = "0.6"
+tokio-test = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Security", "Win32_Security_Authorization", "Win32_Foundation", "Win32_System_Threading"] }

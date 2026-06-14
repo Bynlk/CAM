@@ -13,21 +13,16 @@ let disposed = false;
 let retryCount = 0;
 const MAX_RETRIES = 50;
 
-/** Reset SSE state to allow reconnection after dispose */
-export function resetSseState(): void {
-  disposed = false;
-  eventSource = null;
-  retryCount = 0;
-}
-
 export function subscribeToEvents(callbacks: SSECallbacks): () => Promise<void> {
   function connect(): void {
     if (disposed) return;
 
     const baseUrl = getBaseUrl();
     const token = getToken();
-    const url = token ? `${baseUrl}/api/stream?token=${encodeURIComponent(token)}` : `${baseUrl}/api/stream`;
-    eventSource = new EventSource(url);
+    const streamUrl = token
+      ? `${baseUrl}/api/stream?token=${encodeURIComponent(token)}`
+      : `${baseUrl}/api/stream`;
+    eventSource = new EventSource(streamUrl);
 
     eventSource.onopen = () => {
       retryCount = 0;

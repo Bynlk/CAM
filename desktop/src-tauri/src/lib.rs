@@ -1,4 +1,4 @@
-use tauri::{Emitter, Manager, WindowEvent};
+use tauri::{Manager, WindowEvent};
 
 pub mod error;
 pub mod models;
@@ -8,74 +8,130 @@ pub mod db;
 pub mod commands;
 pub mod tray;
 pub mod server;
-pub mod util;
 
-/// Set Windows ACL to allow only current user to read the token file
+/// Restrict file ACL to current user only (Windows).
+/// Removes inherited ACEs and grants only the current user full control.
 #[cfg(windows)]
-fn set_windows_file_acl(path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+fn restrict_file_acl(path: &std::path::Path) {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Security::Authorization::{
-        ConvertStringSecurityDescriptorToSecurityDescriptorW,
-        SDDL_REVISION_1,
-    };
+    use windows_sys::Win32::Foundation::{ERROR_SUCCESS, LocalFree, HANDLE, CloseHandle};
     use windows_sys::Win32::Security::{
-        OWNER_SECURITY_INFORMATION, DACL_SECURITY_INFORMATION,
+        GetTokenInformation, TOKEN_QUERY, TOKEN_USER, ACL,
+        DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
+        NO_INHERITANCE,
     };
-    use windows_sys::Win32::Security::Authorization::SetNamedSecurityInfoW;
-
-    // SDDL: DACL = allow everyone read, but this restricts to owner-only in practice
-    // D:(A;;FA;;;OW) = Allow Owner Full Access
-    let sddl: Vec<u16> = OsStr::new("D:(A;;FA;;;OW)")
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
-
-    let mut sd_ptr: *mut std::ffi::c_void = std::ptr::null_mut();
-    let mut sd_size: u32 = 0;
-
-    let result = unsafe {
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            sddl.as_ptr(),
-            SDDL_REVISION_1,
-            &mut sd_ptr,
-            &mut sd_size,
-        )
+    use windows_sys::Win32::Security::Authorization::{
+        GetNamedSecurityInfoW, SetNamedSecurityInfoW, SetEntriesInAclW,
+        EXPLICIT_ACCESS_W, GRANT_ACCESS,
     };
-
-    if result == 0 {
-        return Err("Failed to convert security descriptor".into());
-    }
-
-    let path_wide: Vec<u16> = path.as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
-
-    // SE_FILE_OBJECT = 1
-    let result = unsafe {
-        SetNamedSecurityInfoW(
-            path_wide.as_ptr(),
-            1, // SE_FILE_OBJECT
-            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            sd_ptr as *const windows_sys::Win32::Security::ACL,
-            std::ptr::null_mut(),
-        )
-    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     unsafe {
-        if !sd_ptr.is_null() {
-            windows_sys::Win32::Foundation::LocalFree(sd_ptr);
+        // Get current user SID from process token
+        let mut token_handle: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token_handle) == 0 {
+            tracing::warn!("ACL: OpenProcessToken failed");
+            return;
+        }
+
+        let mut token_info_size: u32 = 0;
+        let _ = GetTokenInformation(
+            token_handle,
+            1, // TokenUser
+            std::ptr::null_mut(),
+            0,
+            &mut token_info_size,
+        );
+        if token_info_size == 0 {
+            tracing::warn!("ACL: failed to get token info size");
+            let _ = CloseHandle(token_handle);
+            return;
+        }
+
+        let mut token_info_buf = vec![0u8; token_info_size as usize];
+        let result = GetTokenInformation(
+            token_handle,
+            1,
+            token_info_buf.as_mut_ptr() as *mut _,
+            token_info_size,
+            &mut token_info_size,
+        );
+        let _ = CloseHandle(token_handle);
+        if result == 0 {
+            tracing::warn!("ACL: failed to get token info");
+            return;
+        }
+
+        let token_user = token_info_buf.as_ptr() as *const TOKEN_USER;
+        let user_sid = (*token_user).User.Sid;
+
+        // Get current DACL
+        let mut security_desc: *mut u8 = std::ptr::null_mut();
+        let mut dacl: *mut ACL = std::ptr::null_mut();
+
+        let wide_path: Vec<u16> = OsStr::new(path)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+
+        let result = GetNamedSecurityInfoW(
+            wide_path.as_ptr(),
+            1, // SE_FILE_OBJECT
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut dacl,
+            std::ptr::null_mut(),
+            &mut security_desc as *mut *mut u8 as *mut *mut _,
+        );
+        if result != ERROR_SUCCESS {
+            tracing::warn!("ACL: GetNamedSecurityInfoW failed with code {}", result);
+            return;
+        }
+
+        // Create explicit access entry for current user only
+        let mut explicit_access: EXPLICIT_ACCESS_W = std::mem::zeroed();
+        explicit_access.grfAccessPermissions = 0x1F01FF; // FILE_ALL_ACCESS
+        explicit_access.grfAccessMode = GRANT_ACCESS;
+        explicit_access.grfInheritance = NO_INHERITANCE;
+        explicit_access.Trustee.ptstrName = user_sid as *mut _;
+
+        // Create new ACL
+        let mut new_acl: *mut ACL = std::ptr::null_mut();
+        let result = SetEntriesInAclW(
+            1,
+            &explicit_access,
+            std::ptr::null_mut(), // Start with empty ACL (no inherited entries)
+            &mut new_acl,
+        );
+        if result != ERROR_SUCCESS {
+            tracing::warn!("ACL: SetEntriesInAclW failed with code {}", result);
+            let _ = LocalFree(security_desc as *mut _);
+            return;
+        }
+
+        // Apply new ACL with protected flag (blocks inheritance)
+        let result = SetNamedSecurityInfoW(
+            wide_path.as_ptr(),
+            1, // SE_FILE_OBJECT
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            new_acl,
+            std::ptr::null_mut(),
+        );
+
+        // Free allocated memory
+        let _ = LocalFree(new_acl as *mut _);
+        let _ = LocalFree(security_desc as *mut _);
+
+        if result != ERROR_SUCCESS {
+            tracing::warn!("ACL: SetNamedSecurityInfoW failed with code {}", result);
+        } else {
+            tracing::info!("ACL: restricted token file to current user");
         }
     }
-
-    if result != 0 {
-        return Err(format!("SetNamedSecurityInfoW failed: {}", result).into());
-    }
-
-    Ok(())
 }
 
 fn read_or_create_token() -> String {
@@ -107,11 +163,7 @@ fn read_or_create_token() -> String {
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
     }
     #[cfg(windows)]
-    {
-        if let Err(e) = set_windows_file_acl(&path) {
-            tracing::warn!("Failed to set token file ACL: {}", e);
-        }
-    }
+    restrict_file_acl(&path);
     tracing::info!("Auto-generated token saved to {}", path.display());
     token
 }
@@ -138,13 +190,15 @@ pub fn run() {
             // Initialize database
             match db::init_db() {
                 Ok(conn) => {
-                    let mut db = util::lock_or_recover(&app_state.db);
+                    let mut db = app_state.db.lock().unwrap_or_else(|e| {
+                    tracing::warn!("Mutex poisoned, recovering: {}", e);
+                    e.into_inner()
+                });
                     *db = Some(conn);
                     tracing::info!("Database initialized");
                 }
                 Err(e) => {
                     tracing::error!("Failed to init database: {}", e);
-                    let _ = app.emit("db-error", format!("Database initialization failed: {}", e));
                 }
             }
 
@@ -168,9 +222,18 @@ pub fn run() {
                 match server::app::start_server(initial_port, server_state.clone()).await {
                     Ok((port, tx)) => {
                         tracing::info!("Embedded HTTP server started on port {}", port);
-                        *util::lock_or_recover(&server_state_handle) = Some(server_state);
-                        *util::lock_or_recover(&server_port_handle) = port;
-                        *util::lock_or_recover(&shutdown_handle) = Some(tx);
+                        *server_state_handle.lock().unwrap_or_else(|e| {
+                            tracing::warn!("Mutex poisoned, recovering: {}", e);
+                            e.into_inner()
+                        }) = Some(server_state);
+                        *server_port_handle.lock().unwrap_or_else(|e| {
+                            tracing::warn!("Mutex poisoned, recovering: {}", e);
+                            e.into_inner()
+                        }) = port;
+                        *shutdown_handle.lock().unwrap_or_else(|e| {
+                            tracing::warn!("Mutex poisoned, recovering: {}", e);
+                            e.into_inner()
+                        }) = Some(tx);
 
                         // Write port to ~/.cam/port for hooks to use
                         let mut port_path = dirs::home_dir().unwrap_or_default();
@@ -178,8 +241,7 @@ pub fn run() {
                         port_path.push("port");
                         let _ = std::fs::write(&port_path, port.to_string());
 
-                        // Cleanup stale hooks from previous crash, then setup fresh ones
-                        let _ = server::hook_setup::cleanup_hooks();
+                        // Setup Claude Code hooks
                         if let Err(e) = server::hook_setup::setup_hooks(port, &token_clone) {
                             tracing::warn!("Hooks setup failed: {}", e);
                         }
@@ -189,7 +251,10 @@ pub fn run() {
                             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
                             let detected = server::detect::detect_running_claude_processes().await;
                             if !detected.is_empty() {
-                                let db = util::lock_or_recover(&db_for_scan);
+                                let db = db_for_scan.lock().unwrap_or_else(|e| {
+                                    tracing::warn!("Mutex poisoned, recovering: {}", e);
+                                    e.into_inner()
+                                });
                                 if let Some(conn) = db.as_ref() {
                                     let agents = server::agent::register_detected_agents(conn, &detected);
                                     if !agents.is_empty() {
@@ -208,7 +273,10 @@ pub fn run() {
 
                                 // Heartbeat check (lock scope)
                                 {
-                                    let db = util::lock_or_recover(&db_for_hb);
+                                    let db = db_for_hb.lock().unwrap_or_else(|e| {
+                                        tracing::warn!("Mutex poisoned, recovering: {}", e);
+                                        e.into_inner()
+                                    });
                                     if let Some(conn) = db.as_ref() {
                                         let count = server::agent::check_heartbeats(conn);
                                         if count > 0 {
@@ -223,7 +291,10 @@ pub fn run() {
                                     scan_tick = 0;
                                     let detected = server::detect::detect_running_claude_processes().await;
                                     if !detected.is_empty() {
-                                        let db = util::lock_or_recover(&db_for_hb);
+                                        let db = db_for_hb.lock().unwrap_or_else(|e| {
+                                            tracing::warn!("Mutex poisoned, recovering: {}", e);
+                                            e.into_inner()
+                                        });
                                         if let Some(conn) = db.as_ref() {
                                             let new_agents = server::agent::register_detected_agents(conn, &detected);
                                             if !new_agents.is_empty() {
@@ -240,7 +311,10 @@ pub fn run() {
                             let mut interval = tokio::time::interval(std::time::Duration::from_secs(3600));
                             loop {
                                 interval.tick().await;
-                                let db = util::lock_or_recover(&db_for_cleanup);
+                                let db = db_for_cleanup.lock().unwrap_or_else(|e| {
+                                    tracing::warn!("Mutex poisoned, recovering: {}", e);
+                                    e.into_inner()
+                                });
                                 if let Some(conn) = db.as_ref() {
                                     let count = server::agent::cleanup_old_messages(conn);
                                     if count > 0 {
@@ -270,4 +344,26 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[cfg(windows)]
+    fn test_restrict_file_acl_does_not_panic() {
+        let dir = std::env::temp_dir().join("cam-acl-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("test-token.txt");
+        std::fs::write(&path, "test-secret").unwrap();
+
+        super::restrict_file_acl(&path);
+
+        // Verify file is still readable after ACL change
+        let content = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(content, "test-secret");
+
+        // Cleanup
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_dir(&dir);
+    }
 }

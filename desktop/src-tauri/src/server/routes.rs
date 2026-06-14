@@ -10,6 +10,12 @@ use super::ServerState;
 use super::utils;
 use crate::error::CamError;
 
+fn validate_agent_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 256
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+}
+
 // ─── Health & Config ─────────────────────────────────────────────
 
 pub async fn health() -> impl IntoResponse {
@@ -50,6 +56,9 @@ pub async fn register_agent(
     State(state): State<ServerState>,
     Json(body): Json<RegisterBody>,
 ) -> Result<impl IntoResponse, StatusCode> {
+    if !validate_agent_id(&body.id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let db = state.db.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let conn = db.as_ref().ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
     super::agent::register_agent(conn, &body.id, &body.name, body.project_path.as_deref())
@@ -206,6 +215,9 @@ pub async fn handle_hook(
     State(state): State<ServerState>,
     Json(body): Json<HookBody>,
 ) -> Result<impl IntoResponse, StatusCode> {
+    if !validate_agent_id(&body.agent_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let data = body.data.unwrap_or(serde_json::Value::Null);
     match super::hooks::parse_hook_event(&state, &body.agent_id, &body.event, &data) {
         Ok(msg) => Ok((StatusCode::CREATED, Json(msg))),
@@ -262,4 +274,47 @@ pub async fn register_device(
     }
     // FCM not needed for desktop — just acknowledge
     Ok(Json(serde_json::json!({ "registered": true })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_validate_agent_id_valid() {
+        assert!(validate_agent_id("CAM"));
+        assert!(validate_agent_id("my-project"));
+        assert!(validate_agent_id("my_project"));
+        assert!(validate_agent_id("project.name"));
+        assert!(validate_agent_id("CAM-123"));
+        assert!(validate_agent_id("a"));
+        assert!(validate_agent_id(&"x".repeat(256)));
+    }
+
+    #[test]
+    fn test_validate_agent_id_empty() {
+        assert!(!validate_agent_id(""));
+    }
+
+    #[test]
+    fn test_validate_agent_id_too_long() {
+        assert!(!validate_agent_id(&"x".repeat(257)));
+    }
+
+    #[test]
+    fn test_validate_agent_id_path_traversal() {
+        assert!(!validate_agent_id("../../etc/passwd"));
+        assert!(!validate_agent_id("..\\windows\\system32"));
+        assert!(!validate_agent_id("foo/bar"));
+        assert!(!validate_agent_id("foo\\bar"));
+    }
+
+    #[test]
+    fn test_validate_agent_id_special_chars() {
+        assert!(!validate_agent_id("hello world"));
+        assert!(!validate_agent_id("项目"));
+        assert!(!validate_agent_id("foo@bar"));
+        assert!(!validate_agent_id("foo#bar"));
+        assert!(!validate_agent_id("foo;bar"));
+    }
 }
