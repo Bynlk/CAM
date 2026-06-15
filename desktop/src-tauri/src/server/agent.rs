@@ -712,9 +712,44 @@ mod tests {
     fn test_get_agent_returns_with_stats() {
         let conn = test_helpers::setup_test_db();
         test_helpers::register_test_agent(&conn, "a1");
+
+        add_message(&conn, "a1", "tool_use", Some("reading file"), Some("Read"), Some("{\"path\":\"/tmp/test.rs\"}"), None, false).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        add_message(&conn, "a1", "tool_result", Some("file contents here"), Some("Read"), None, Some("result data"), false).unwrap();
+
         let agent = get_agent(&conn, "a1").unwrap();
         assert_eq!(agent.id, "a1");
         assert_eq!(agent.status, AgentStatusEnum::Idle);
+
+        // enrichment fields
+        assert_eq!(agent.message_count, 2);
+        assert_eq!(agent.current_tool, Some("Read".to_string()));
+        let last = agent.last_message.unwrap();
+        assert_eq!(last.event_type, "tool_result");
+        assert_eq!(last.tool_name, Some("Read".to_string()));
+        assert!(last.content.is_some());
+    }
+
+    #[test]
+    fn test_enrichment_running_since_when_running() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        update_status(&conn, "a1", AgentStatusEnum::Running).unwrap();
+
+        let agent = get_agent(&conn, "a1").unwrap();
+        assert!(agent.running_since.is_some());
+        assert!(agent.running_since.unwrap() > 0);
+    }
+
+    #[test]
+    fn test_enrichment_empty_messages() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+
+        let agent = get_agent(&conn, "a1").unwrap();
+        assert_eq!(agent.message_count, 0);
+        assert!(agent.current_tool.is_none());
+        assert!(agent.last_message.is_none());
     }
 
     #[test]

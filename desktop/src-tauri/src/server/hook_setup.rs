@@ -11,23 +11,21 @@ fn claude_settings_path() -> PathBuf {
     path
 }
 
-fn load_settings() -> serde_json::Value {
-    let path = claude_settings_path();
+fn load_settings_from(path: &std::path::Path) -> serde_json::Value {
     if path.exists() {
-        let data = fs::read_to_string(&path).unwrap_or_default();
+        let data = fs::read_to_string(path).unwrap_or_default();
         serde_json::from_str(&data).unwrap_or(serde_json::Value::Object(serde_json::Map::new()))
     } else {
         serde_json::Value::Object(serde_json::Map::new())
     }
 }
 
-fn save_settings(settings: &serde_json::Value) -> Result<(), CamError> {
-    let path = claude_settings_path();
+fn save_settings_at(settings: &serde_json::Value, path: &std::path::Path) -> Result<(), CamError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let data = serde_json::to_string_pretty(settings)?;
-    fs::write(&path, data)?;
+    fs::write(path, data)?;
     Ok(())
 }
 
@@ -52,8 +50,17 @@ fn validate_token(token: &str) -> Result<(), CamError> {
 
 /// Setup CAM hooks in ~/.claude/settings.json
 pub fn setup_hooks(port: u16, token: &str) -> Result<(), CamError> {
+    setup_hooks_at(port, token, &claude_settings_path())
+}
+
+/// Remove CAM hooks from ~/.claude/settings.json
+pub fn cleanup_hooks() -> Result<(), CamError> {
+    cleanup_hooks_at(&claude_settings_path())
+}
+
+fn setup_hooks_at(port: u16, token: &str, path: &std::path::Path) -> Result<(), CamError> {
     validate_token(token)?;
-    let mut settings = load_settings();
+    let mut settings = load_settings_from(path);
     let hooks = settings
         .as_object_mut()
         .ok_or_else(|| CamError::Other("Invalid settings format".into()))?
@@ -115,19 +122,17 @@ pub fn setup_hooks(port: u16, token: &str) -> Result<(), CamError> {
         }
     }
 
-    save_settings(&settings)?;
+    save_settings_at(&settings, path)?;
     tracing::info!("Claude Code hooks auto-configured");
     Ok(())
 }
 
-/// Remove CAM hooks from ~/.claude/settings.json
-pub fn cleanup_hooks() -> Result<(), CamError> {
-    let path = claude_settings_path();
+fn cleanup_hooks_at(path: &std::path::Path) -> Result<(), CamError> {
     if !path.exists() {
         return Ok(());
     }
 
-    let mut settings = load_settings();
+    let mut settings = load_settings_from(path);
     let hooks = match settings.as_object_mut() {
         Some(h) => h,
         None => return Ok(()),
@@ -165,7 +170,144 @@ pub fn cleanup_hooks() -> Result<(), CamError> {
         }
     }
 
-    save_settings(&settings)?;
+    save_settings_at(&settings, path)?;
     tracing::info!("CAM hooks removed from Claude Code settings");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn temp_settings_path() -> (PathBuf, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        (path, dir)
+    }
+
+    // ── Pure function tests ──
+
+    #[test]
+    fn test_validate_token_accepts_alphanumeric() {
+        assert!(validate_token("abc123XYZ").is_ok());
+        assert!(validate_token("ABCDEF").is_ok());
+        assert!(validate_token("0123456789").is_ok());
+    }
+
+    #[test]
+    fn test_validate_token_rejects_special_chars() {
+        assert!(validate_token("abc-123").is_err());
+        assert!(validate_token("abc 123").is_err());
+        assert!(validate_token("token!@#").is_err());
+        assert!(validate_token("abc_123").is_err());
+    }
+
+    #[test]
+    fn test_has_cam_hook_detects_marker() {
+        let arr = serde_json::json!([
+            {"hooks": [{"type": "command", "command": "cam-hook", "cam-auto-hook": true}]}
+        ]);
+        let hooks = arr.as_array().unwrap();
+        assert!(has_cam_hook(hooks));
+    }
+
+    #[test]
+    fn test_has_cam_hook_rejects_plain_hooks() {
+        let arr = serde_json::json!([
+            {"hooks": [{"type": "command", "command": "prettier", "timeout": 5}]}
+        ]);
+        let hooks = arr.as_array().unwrap();
+        assert!(!has_cam_hook(hooks));
+    }
+
+    #[test]
+    fn test_has_cam_hook_empty_array() {
+        let arr: Vec<serde_json::Value> = vec![];
+        assert!(!has_cam_hook(&arr));
+    }
+
+    // ── File system tests ──
+
+    #[test]
+    fn test_setup_hooks_creates_file() {
+        let (path, _dir) = temp_settings_path();
+        setup_hooks_at(3900, "testtoken123", &path).unwrap();
+
+        let data = fs::read_to_string(&path).unwrap();
+        let settings: serde_json::Value = serde_json::from_str(&data).unwrap();
+        let hooks = settings.get("hooks").unwrap().as_object().unwrap();
+
+        for event in &["PreToolUse", "PostToolUse", "Stop"] {
+            let arr = hooks.get(*event).unwrap().as_array().unwrap();
+            assert!(arr.len() >= 1, "{} should have at least 1 hook", event);
+            let has_marker = arr.iter().any(|h| {
+                h.get("hooks")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().any(|hh| hh.get("cam-auto-hook").is_some()))
+                    .unwrap_or(false)
+            });
+            assert!(has_marker, "{} should have cam-auto-hook marker", event);
+        }
+
+        assert!(data.contains(":3900"));
+        assert!(data.contains("testtoken123"));
+    }
+
+    #[test]
+    fn test_setup_hooks_idempotent() {
+        let (path, _dir) = temp_settings_path();
+        setup_hooks_at(3900, "token", &path).unwrap();
+        setup_hooks_at(3900, "token", &path).unwrap();
+
+        let data = fs::read_to_string(&path).unwrap();
+        let settings: serde_json::Value = serde_json::from_str(&data).unwrap();
+        let hooks = settings.get("hooks").unwrap().as_object().unwrap();
+
+        for event in &["PreToolUse", "PostToolUse", "Stop"] {
+            let arr = hooks.get(*event).unwrap().as_array().unwrap();
+            assert_eq!(arr.len(), 1, "{} should have exactly 1 hook (idempotent)", event);
+        }
+    }
+
+    #[test]
+    fn test_cleanup_hooks_removes_cam_hooks() {
+        let (path, _dir) = temp_settings_path();
+        setup_hooks_at(3900, "token", &path).unwrap();
+        cleanup_hooks_at(&path).unwrap();
+
+        let data = fs::read_to_string(&path).unwrap();
+        assert!(!data.contains("cam-auto-hook"));
+    }
+
+    #[test]
+    fn test_cleanup_hooks_preserves_non_cam_hooks() {
+        let (path, _dir) = temp_settings_path();
+        let settings = serde_json::json!({
+            "hooks": {
+                "PreToolUse": [
+                    {"hooks": [{"type": "command", "command": "prettier", "timeout": 5}]},
+                    {"hooks": [{"type": "command", "command": "cam-hook", "cam-auto-hook": true}]}
+                ]
+            }
+        });
+        fs::write(&path, serde_json::to_string_pretty(&settings).unwrap()).unwrap();
+
+        cleanup_hooks_at(&path).unwrap();
+
+        let data = fs::read_to_string(&path).unwrap();
+        let result: serde_json::Value = serde_json::from_str(&data).unwrap();
+        let hooks = result.get("hooks").unwrap().as_object().unwrap();
+        let pre_tool = hooks.get("PreToolUse").unwrap().as_array().unwrap();
+        assert_eq!(pre_tool.len(), 1);
+        assert!(data.contains("prettier"));
+        assert!(!data.contains("cam-auto-hook"));
+    }
+
+    #[test]
+    fn test_cleanup_hooks_missing_file_ok() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nonexistent.json");
+        assert!(cleanup_hooks_at(&path).is_ok());
+    }
 }
