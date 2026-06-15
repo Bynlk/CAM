@@ -209,4 +209,80 @@ mod tests {
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
     }
+
+    #[tokio::test]
+    async fn test_bearer_no_space_after_prefix() {
+        let resp = app()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/agents")
+                    .header("Authorization", "Bearertest-secret-token-123")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn test_bearer_empty_token_value() {
+        let resp = app()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/agents")
+                    .header("Authorization", "Bearer ")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn test_sse_token_with_special_chars() {
+        let special_token = "token/with+special=chars~more";
+        let app_special = Router::new()
+            .route("/api/stream", get(|| async { "sse-ok" }))
+            .layer(axum::middleware::from_fn(auth_middleware))
+            .layer(axum::extract::Extension(special_token.to_string()));
+
+        let resp = app_special
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/stream?token={}", special_token))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn test_multiple_public_routes() {
+        let test_app = Router::new()
+            .route("/health", get(|| async { "ok" }))
+            .route("/api/config", get(|| async { "config-ok" }))
+            .route("/api/connect-info", get(|| async { "connect-ok" }))
+            .route("/api/stream", get(|| async { "sse-ok" }))
+            .route("/api/agents", get(|| async { "agents-ok" }))
+            .layer(axum::middleware::from_fn(auth_middleware))
+            .layer(axum::extract::Extension(test_token()));
+
+        for path in ["/api/config", "/api/connect-info"] {
+            let resp = test_app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::OK, "GET {} should return 200", path);
+        }
+    }
 }

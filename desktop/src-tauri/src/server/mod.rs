@@ -7,6 +7,9 @@ pub mod hook_setup;
 pub mod routes;
 pub mod utils;
 
+#[cfg(test)]
+pub mod test_helpers;
+
 use std::sync::{Arc, Mutex};
 use rusqlite::Connection;
 use serde::{Serialize, Deserialize};

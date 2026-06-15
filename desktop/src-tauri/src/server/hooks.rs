@@ -215,3 +215,135 @@ pub fn parse_hook_event(
 
     Ok(serde_json::to_value(&msg).unwrap_or_default())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::super::test_helpers;
+    use serde_json::json;
+
+    fn setup_with_agent() -> ServerState {
+        let state = test_helpers::setup_test_state();
+        {
+            let db = state.db.lock().unwrap();
+            let conn = db.as_ref().unwrap();
+            test_helpers::register_test_agent(conn, "agent-1");
+        }
+        state
+    }
+
+    // ── Event type mapping ──
+
+    #[test]
+    fn test_pretooluse_creates_tool_use_message() {
+        let state = setup_with_agent();
+        let data = json!({"tool_name": "Read", "tool_input": {"file_path": "/tmp/test.rs"}});
+        let msg = parse_hook_event(&state, "agent-1", "PreToolUse", &data).unwrap();
+        assert_eq!(msg["eventType"], "tool_use");
+    }
+
+    #[test]
+    fn test_posttooluse_creates_tool_result_message() {
+        let state = setup_with_agent();
+        let data = json!({"tool_name": "Read", "result": "file contents here"});
+        let msg = parse_hook_event(&state, "agent-1", "PostToolUse", &data).unwrap();
+        assert_eq!(msg["eventType"], "tool_result");
+    }
+
+    #[test]
+    fn test_stop_creates_complete_message() {
+        let state = setup_with_agent();
+        let data = json!({});
+        let msg = parse_hook_event(&state, "agent-1", "Stop", &data).unwrap();
+        assert_eq!(msg["eventType"], "complete");
+    }
+
+    #[test]
+    fn test_subagentstop_creates_complete_message() {
+        let state = setup_with_agent();
+        let data = json!({});
+        let msg = parse_hook_event(&state, "agent-1", "SubagentStop", &data).unwrap();
+        assert_eq!(msg["eventType"], "complete");
+    }
+
+    #[test]
+    fn test_notification_creates_error_message() {
+        let state = setup_with_agent();
+        let data = json!({"content": "Something went wrong"});
+        let msg = parse_hook_event(&state, "agent-1", "Notification", &data).unwrap();
+        assert_eq!(msg["eventType"], "error");
+    }
+
+    // ── Content extraction ──
+
+    #[test]
+    fn test_pretooluse_extracts_tool_name() {
+        let state = setup_with_agent();
+        let data = json!({"tool_name": "Bash", "tool_input": {"command": "ls"}});
+        let msg = parse_hook_event(&state, "agent-1", "PreToolUse", &data).unwrap();
+        assert_eq!(msg["toolName"], "Bash");
+    }
+
+    #[test]
+    fn test_pretooluse_extracts_tool_input() {
+        let state = setup_with_agent();
+        let data = json!({"tool_name": "Bash", "tool_input": {"command": "echo hello"}});
+        let msg = parse_hook_event(&state, "agent-1", "PreToolUse", &data).unwrap();
+        assert!(msg["toolInput"].as_str().unwrap().contains("echo hello"));
+    }
+
+    #[test]
+    fn test_posttooluse_extracts_tool_result() {
+        let state = setup_with_agent();
+        let data = json!({"tool_name": "Bash", "result": "hello\n"});
+        let msg = parse_hook_event(&state, "agent-1", "PostToolUse", &data).unwrap();
+        assert!(msg["toolResult"].as_str().unwrap().contains("hello"));
+    }
+
+    // ── Status transitions ──
+
+    #[test]
+    fn test_pretooluse_sets_running_status() {
+        let state = setup_with_agent();
+        let data = json!({"tool_name": "Read", "tool_input": {}});
+        parse_hook_event(&state, "agent-1", "PreToolUse", &data).unwrap();
+        let db = state.db.lock().unwrap();
+        let conn = db.as_ref().unwrap();
+        let agent = agent::get_agent(conn, "agent-1").unwrap();
+        assert_eq!(agent.status, agent::AgentStatusEnum::Running);
+    }
+
+    #[test]
+    fn test_stop_sets_completed_status() {
+        let state = setup_with_agent();
+        {
+            let db = state.db.lock().unwrap();
+            let conn = db.as_ref().unwrap();
+            agent::update_status(conn, "agent-1", agent::AgentStatusEnum::Running).unwrap();
+        }
+        let data = json!({});
+        parse_hook_event(&state, "agent-1", "Stop", &data).unwrap();
+        let db = state.db.lock().unwrap();
+        let conn = db.as_ref().unwrap();
+        let agent = agent::get_agent(conn, "agent-1").unwrap();
+        assert_eq!(agent.status, agent::AgentStatusEnum::Completed);
+    }
+
+    // ── Error cases ──
+
+    #[test]
+    fn test_unknown_event_type_still_succeeds() {
+        let state = setup_with_agent();
+        let data = json!({"content": "custom event"});
+        let result = parse_hook_event(&state, "agent-1", "CustomEvent", &data);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_nonexistent_agent_returns_not_found() {
+        let state = test_helpers::setup_test_state();
+        let data = json!({});
+        let result = parse_hook_event(&state, "ghost-agent", "PreToolUse", &data);
+        assert!(result.is_err());
+    }
+}
