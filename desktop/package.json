@@ -24,7 +24,7 @@
     "@tauri-apps/cli": "^2",
     "@types/qrcode": "^1.5.6",
     "@typescript-eslint/eslint-plugin": "^8.60.0",
-    "@typescript-eslint/parser": "^8.60.0",
+    "@typescript-eslint/parser": "^8.61.1",
     "eslint": "^10.4.0",
     "jsdom": "^29.1.1",
     "prettier": "^3.8.3",
