@@ -68,8 +68,8 @@ export function createMessageList(agentId: string): MessageListHandle {
           container.scrollTop = container.scrollHeight - prevHeight;
         }
       }
-    } catch {
-      // Failed to load older messages — will retry on next scroll
+    } catch (e) {
+      console.warn('[MessageList] Failed to load older messages:', e);
     } finally {
       loadingMore = false;
     }

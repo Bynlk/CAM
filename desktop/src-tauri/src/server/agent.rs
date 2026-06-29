@@ -333,10 +333,13 @@ pub fn get_agents(
     limit: i64,
     offset: i64,
 ) -> Result<AgentListResult, CamError> {
-    let (count_sql, list_sql, params): (&str, &str, Vec<Box<dyn rusqlite::types::ToSql>>) =
+    type SqlParams = Vec<Box<dyn rusqlite::types::ToSql>>;
+
+    let (count_sql, count_params, list_sql, list_params): (&str, SqlParams, &str, SqlParams) =
         if let Some(s) = status {
             (
                 "SELECT COUNT(*) FROM agents WHERE status = ?1",
+                vec![Box::new(s.to_string())],
                 "SELECT id, name, status, project_path, last_heartbeat, created_at, updated_at
                  FROM agents WHERE status = ?1 ORDER BY updated_at DESC LIMIT ?2 OFFSET ?3",
                 vec![
@@ -348,6 +351,7 @@ pub fn get_agents(
         } else {
             (
                 "SELECT COUNT(*) FROM agents",
+                vec![],
                 "SELECT id, name, status, project_path, last_heartbeat, created_at, updated_at
                  FROM agents ORDER BY updated_at DESC LIMIT ?1 OFFSET ?2",
                 vec![Box::new(limit), Box::new(offset)],
@@ -355,12 +359,12 @@ pub fn get_agents(
         };
 
     let total: i64 = conn
-        .query_row(count_sql, rusqlite::params_from_iter(&params), |r| r.get(0))
+        .query_row(count_sql, rusqlite::params_from_iter(&count_params), |r| r.get(0))
         .unwrap_or(0);
 
     let mut stmt = conn.prepare(list_sql)?;
     let rows: Vec<AgentRow> = stmt
-        .query_map(rusqlite::params_from_iter(&params), read_agent_row)?
+        .query_map(rusqlite::params_from_iter(&list_params), read_agent_row)?
         .filter_map(|r| r.ok())
         .collect();
 
@@ -528,4 +532,319 @@ pub fn get_message_count(conn: &Connection, agent_id: &str) -> i64 {
         |r| r.get(0),
     )
     .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::super::test_helpers;
+
+    // ── 状态机合法转换 ──
+
+    #[test]
+    fn test_register_agent_creates_with_idle_status() {
+        let conn = test_helpers::setup_test_db();
+        let agent = test_helpers::register_test_agent(&conn, "a1");
+        assert_eq!(agent.status, AgentStatusEnum::Idle);
+    }
+
+    #[test]
+    fn test_transition_idle_to_running() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        let agent = update_status(&conn, "a1", AgentStatusEnum::Running).unwrap();
+        assert_eq!(agent.status, AgentStatusEnum::Running);
+    }
+
+    #[test]
+    fn test_transition_running_to_completed() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        update_status(&conn, "a1", AgentStatusEnum::Running).unwrap();
+        let agent = update_status(&conn, "a1", AgentStatusEnum::Completed).unwrap();
+        assert_eq!(agent.status, AgentStatusEnum::Completed);
+    }
+
+    #[test]
+    fn test_transition_running_to_error() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        update_status(&conn, "a1", AgentStatusEnum::Running).unwrap();
+        let agent = update_status(&conn, "a1", AgentStatusEnum::Error).unwrap();
+        assert_eq!(agent.status, AgentStatusEnum::Error);
+    }
+
+    #[test]
+    fn test_transition_running_to_retrying() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        update_status(&conn, "a1", AgentStatusEnum::Running).unwrap();
+        let agent = update_status(&conn, "a1", AgentStatusEnum::Retrying).unwrap();
+        assert_eq!(agent.status, AgentStatusEnum::Retrying);
+    }
+
+    #[test]
+    fn test_transition_retrying_to_running() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        update_status(&conn, "a1", AgentStatusEnum::Running).unwrap();
+        update_status(&conn, "a1", AgentStatusEnum::Retrying).unwrap();
+        let agent = update_status(&conn, "a1", AgentStatusEnum::Running).unwrap();
+        assert_eq!(agent.status, AgentStatusEnum::Running);
+    }
+
+    #[test]
+    fn test_transition_retrying_to_error() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        update_status(&conn, "a1", AgentStatusEnum::Running).unwrap();
+        update_status(&conn, "a1", AgentStatusEnum::Retrying).unwrap();
+        let agent = update_status(&conn, "a1", AgentStatusEnum::Error).unwrap();
+        assert_eq!(agent.status, AgentStatusEnum::Error);
+    }
+
+    #[test]
+    fn test_transition_completed_to_idle() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        update_status(&conn, "a1", AgentStatusEnum::Running).unwrap();
+        update_status(&conn, "a1", AgentStatusEnum::Completed).unwrap();
+        let agent = update_status(&conn, "a1", AgentStatusEnum::Idle).unwrap();
+        assert_eq!(agent.status, AgentStatusEnum::Idle);
+    }
+
+    // ── 状态机非法转换 ──
+
+    #[test]
+    fn test_transition_error_stays_terminal() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        update_status(&conn, "a1", AgentStatusEnum::Running).unwrap();
+        update_status(&conn, "a1", AgentStatusEnum::Error).unwrap();
+        // Error 状态不允许任何转换
+        assert!(update_status(&conn, "a1", AgentStatusEnum::Running).is_err());
+        assert!(update_status(&conn, "a1", AgentStatusEnum::Idle).is_err());
+    }
+
+    #[test]
+    fn test_transition_idle_cannot_go_to_completed() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        assert!(update_status(&conn, "a1", AgentStatusEnum::Completed).is_err());
+    }
+
+    #[test]
+    fn test_transition_idle_cannot_go_to_error() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        assert!(update_status(&conn, "a1", AgentStatusEnum::Error).is_err());
+    }
+
+    // ── 心跳机制 ──
+
+    #[test]
+    fn test_heartbeat_updates_timestamp() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        heartbeat(&conn, "a1").unwrap();
+        let agent = get_agent(&conn, "a1").unwrap();
+        assert!(agent.last_heartbeat > 0);
+    }
+
+    #[test]
+    fn test_check_heartbeats_marks_stale_as_error() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        // 手动将 last_heartbeat 设为 60 秒前
+        let now = chrono::Utc::now().timestamp_millis();
+        conn.execute(
+            "UPDATE agents SET last_heartbeat = ?1, status = 'RUNNING' WHERE id = 'a2'",
+            params![now - 60000],
+        ).unwrap();
+        // 需要先创建 a2
+        test_helpers::register_test_agent(&conn, "a2");
+        conn.execute(
+            "UPDATE agents SET last_heartbeat = ?1, status = 'RUNNING' WHERE id = 'a2'",
+            params![now - 60000],
+        ).unwrap();
+        let count = check_heartbeats(&conn);
+        assert_eq!(count, 1);
+        let agent = get_agent(&conn, "a2").unwrap();
+        assert_eq!(agent.status, AgentStatusEnum::Error);
+    }
+
+    #[test]
+    fn test_check_heartbeats_ignores_fresh_agents() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        update_status(&conn, "a1", AgentStatusEnum::Running).unwrap();
+        heartbeat(&conn, "a1").unwrap();
+        let count = check_heartbeats(&conn);
+        assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn test_get_message_count_returns_correct_count() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        assert_eq!(get_message_count(&conn, "a1"), 0);
+        add_message(&conn, "a1", "Stop", Some("hello"), None, None, None, false).unwrap();
+        assert_eq!(get_message_count(&conn, "a1"), 1);
+        add_message(&conn, "a1", "Stop", Some("world"), None, None, None, false).unwrap();
+        assert_eq!(get_message_count(&conn, "a1"), 2);
+    }
+
+    // ── Agent CRUD ──
+
+    #[test]
+    fn test_register_agent_upsert() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        // 同 ID 重复注册应更新 name（upsert）
+        let agent = register_agent(&conn, "a1", "Updated Name", Some("/new/path")).unwrap();
+        assert_eq!(agent.name, "Updated Name");
+        // 确认只有一个 agent
+        let list = get_agents(&conn, None, 100, 0).unwrap();
+        assert_eq!(list.agents.len(), 1);
+    }
+
+    #[test]
+    fn test_get_agent_returns_with_stats() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+
+        add_message(&conn, "a1", "tool_use", Some("reading file"), Some("Read"), Some("{\"path\":\"/tmp/test.rs\"}"), None, false).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        add_message(&conn, "a1", "tool_result", Some("file contents here"), Some("Read"), None, Some("result data"), false).unwrap();
+
+        let agent = get_agent(&conn, "a1").unwrap();
+        assert_eq!(agent.id, "a1");
+        assert_eq!(agent.status, AgentStatusEnum::Idle);
+
+        // enrichment fields
+        assert_eq!(agent.message_count, 2);
+        assert_eq!(agent.current_tool, Some("Read".to_string()));
+        let last = agent.last_message.unwrap();
+        assert_eq!(last.event_type, "tool_result");
+        assert_eq!(last.tool_name, Some("Read".to_string()));
+        assert!(last.content.is_some());
+    }
+
+    #[test]
+    fn test_enrichment_running_since_when_running() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        update_status(&conn, "a1", AgentStatusEnum::Running).unwrap();
+
+        let agent = get_agent(&conn, "a1").unwrap();
+        assert!(agent.running_since.is_some());
+        assert!(agent.running_since.unwrap() > 0);
+    }
+
+    #[test]
+    fn test_enrichment_empty_messages() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+
+        let agent = get_agent(&conn, "a1").unwrap();
+        assert_eq!(agent.message_count, 0);
+        assert!(agent.current_tool.is_none());
+        assert!(agent.last_message.is_none());
+    }
+
+    #[test]
+    fn test_get_agent_not_found_returns_none() {
+        let conn = test_helpers::setup_test_db();
+        let result = get_agent(&conn, "nonexistent");
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_get_agents_pagination() {
+        let conn = test_helpers::setup_test_db();
+        for i in 0..5 {
+            test_helpers::register_test_agent(&conn, &format!("a{i}"));
+        }
+        let page1 = get_agents(&conn, None, 2, 0).unwrap();
+        assert_eq!(page1.agents.len(), 2);
+        assert_eq!(page1.total, 5);
+        let page2 = get_agents(&conn, None, 3, 2).unwrap();
+        assert_eq!(page2.agents.len(), 3);
+    }
+
+    #[test]
+    fn test_get_agents_filter_by_status() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        test_helpers::register_test_agent(&conn, "a2");
+        update_status(&conn, "a1", AgentStatusEnum::Running).unwrap();
+        let running = get_agents(&conn, Some("RUNNING"), 100, 0).unwrap();
+        assert_eq!(running.agents.len(), 1);
+        assert_eq!(running.agents[0].id, "a1");
+    }
+
+    // ── Message CRUD ──
+
+    #[test]
+    fn test_add_message_stores_all_fields() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        let msg = add_message(&conn, "a1", "tool_use", Some("content"), Some("Read"), Some("{}"), None, false).unwrap();
+        assert_eq!(msg.event_type, "tool_use");
+        assert_eq!(msg.content, Some("content".to_string()));
+        assert_eq!(msg.tool_name, Some("Read".to_string()));
+    }
+
+    #[test]
+    fn test_get_messages_pagination() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        for i in 0..5 {
+            add_message(&conn, "a1", "text_delta", Some(&format!("msg{i}")), None, None, None, false).unwrap();
+        }
+        let page = get_messages(&conn, "a1", None, 3).unwrap();
+        assert_eq!(page.messages.len(), 3);
+    }
+
+    #[test]
+    fn test_get_messages_order_by_timestamp_asc() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        add_message(&conn, "a1", "text_delta", Some("first"), None, None, None, false).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        add_message(&conn, "a1", "text_delta", Some("second"), None, None, None, false).unwrap();
+        let msgs = get_messages(&conn, "a1", None, 10).unwrap();
+        // 返回顺序是 ASC（最早的在前）
+        assert_eq!(msgs.messages[0].content, Some("first".to_string()));
+        assert_eq!(msgs.messages[1].content, Some("second".to_string()));
+    }
+
+    #[test]
+    fn test_cleanup_old_messages() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        add_message(&conn, "a1", "text_delta", Some("old"), None, None, None, false).unwrap();
+        // 手动将 timestamp 设为 8 天前
+        let old_ts = chrono::Utc::now().timestamp_millis() - 8 * 86400 * 1000;
+        conn.execute(
+            "UPDATE messages SET timestamp = ?1 WHERE content = 'old'",
+            rusqlite::params![old_ts],
+        ).unwrap();
+        add_message(&conn, "a1", "text_delta", Some("new"), None, None, None, false).unwrap();
+        let cleaned = cleanup_old_messages(&conn);
+        assert_eq!(cleaned, 1);
+        let remaining = get_messages(&conn, "a1", None, 100).unwrap();
+        assert_eq!(remaining.messages.len(), 1);
+        assert_eq!(remaining.messages[0].content, Some("new".to_string()));
+    }
+
+    #[test]
+    fn test_get_message_count_basic() {
+        let conn = test_helpers::setup_test_db();
+        test_helpers::register_test_agent(&conn, "a1");
+        add_message(&conn, "a1", "text_delta", Some("a"), None, None, None, false).unwrap();
+        add_message(&conn, "a1", "text_delta", Some("b"), None, None, None, false).unwrap();
+        let count = get_message_count(&conn, "a1");
+        assert_eq!(count, 2);
+    }
 }
